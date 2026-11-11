@@ -95,13 +95,15 @@ jobs:
         shell: bash
         run: |
           echo "ANDROID_HOME=${ANDROID_HOME:-}"
-          command -v sdkmanager
-          sdkmanager --version
+          SDKMANAGER="$(find "${ANDROID_HOME}/cmdline-tools" -path "*/bin/sdkmanager" -type f | sort -Vr | head -n1)"
+          test -n "$SDKMANAGER"
+          "$SDKMANAGER" --version
 
       - name: Instalar Android SDK 36
         shell: bash
         run: |
-          sdkmanager --install 'platforms;android-36' 'build-tools;36.0.0'
+          SDKMANAGER="$(find "${ANDROID_HOME}/cmdline-tools" -path "*/bin/sdkmanager" -type f | sort -Vr | head -n1)"
+          "$SDKMANAGER" --install 'platforms;android-36' 'build-tools;36.0.0'
 
       - name: Preparar Gradle
         uses: gradle/actions/setup-gradle@v4
