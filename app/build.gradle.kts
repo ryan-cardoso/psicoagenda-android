@@ -37,6 +37,7 @@ android {
         }
     }
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -70,7 +71,9 @@ dependencies {
     implementation("net.zetetic:sqlcipher-android:4.19.1@aar")
     implementation("androidx.sqlite:sqlite:2.7.0")
     implementation("com.google.code.gson:gson:2.13.1")
-    implementation("com.google.android.gms:play-services-nearby:19.5.0")
+    // Nearby 19.5.x usa metadados Kotlin 2.4; este app permanece em Kotlin 2.2.
+    implementation("com.google.android.gms:play-services-nearby:19.3.0")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
     ksp("androidx.room:room-compiler:$roomVersion")
 
     testImplementation("junit:junit:4.13.2")
