@@ -55,9 +55,7 @@ jobs:
           emulator-boot-timeout: 600
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: |
-            set -o pipefail
-            gradle --no-daemon --stacktrace :app:connectedDebugAndroidTest 2>&1 | tee psicoagenda-cripto-emulador.log
+          script: bash -o pipefail -c 'gradle --no-daemon --stacktrace :app:connectedDebugAndroidTest 2>&1 | tee psicoagenda-cripto-emulador.log'
 
       - name: Confirmar que o teste Android realmente executou e passou
         shell: bash
