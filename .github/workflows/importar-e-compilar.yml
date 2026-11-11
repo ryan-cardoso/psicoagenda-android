@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - "psicoagenda-github-source.zip"
+      - "psicoagenda-github-source (1).zip"
+      - ".github/workflows/importar-e-compilar.yml"
   workflow_dispatch:
 
 permissions:
@@ -20,6 +22,7 @@ jobs:
           persist-credentials: true
 
       - name: Conferir e extrair fontes do ZIP
+        id: extract
         shell: bash
         run: |
           python3 - <<'PY'
@@ -28,6 +31,8 @@ jobs:
           import shutil
 
           archive = Path("psicoagenda-github-source.zip")
+          if not archive.is_file():
+              archive = Path("psicoagenda-github-source (1).zip")
           if not archive.is_file():
               raise SystemExit("ZIP ausente. Envie psicoagenda-github-source.zip na raiz do repositorio.")
           if archive.stat().st_size > 10 * 1024 * 1024:
@@ -101,7 +106,11 @@ jobs:
         run: python3 -m unittest discover -s scripts/tests -p 'test_*.py' -v
 
       - name: Compilar aplicativo e testes
-        run: gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug
+        id: build
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug 2>&1 | tee psicoagenda-build.log
 
       - name: Conferir permissoes do APK
         run: python3 scripts/verificar-permissoes-apk.py app/build/outputs/apk/debug/app-debug.apk
@@ -113,3 +122,36 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
           if-no-files-found: error
+      - name: Registrar resultado para diagnostico
+        if: always()
+        shell: bash
+        env:
+          RESULTADO: ${{ job.status }}
+          EXTRACAO: ${{ steps.extract.outcome }}
+          COMPILACAO: ${{ steps.build.outcome }}
+        run: |
+          mkdir -p docs
+          {
+            echo '# PsicoAgenda - Resultado da compilacao'
+            echo
+            echo "Execucao: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo "Resultado geral no momento do registro: ${RESULTADO}"
+            echo "Extracao: ${EXTRACAO}"
+            echo "Compilacao: ${COMPILACAO}"
+            echo
+            echo '## Mensagens de erro relevantes (maximo 100 linhas)'
+            echo '```'
+            if [ -f psicoagenda-build.log ]; then
+              grep -Ei 'FAILURE:|What went wrong|error:| e: |Could not|Unresolved reference|Execution failed|BUILD FAILED|failed for task|^> Task .* FAILED' psicoagenda-build.log | tail -n 100 || true
+            else
+              echo 'Nao houve log de compilacao; conferir etapas iniciais no GitHub Actions.'
+            fi
+            echo '```'
+          } > docs/RESULTADO_COMPILACAO.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f docs/RESULTADO_COMPILACAO.md
+          if ! git diff --cached --quiet; then
+            git commit -m "Registrar resultado da compilacao PsicoAgenda"
+            git push origin HEAD:main
+          fi
