@@ -60,7 +60,12 @@ def main(argv=None):
     if not aapt:
         parser.error('aapt ausente no SDK Android.')
     def dump(*command):
-        result = subprocess.run([aapt, 'dump', *command, str(args.apk)], text=True,
+        # aapt dump xmltree <APK> <caminho-no-APK>; badging usa apenas <APK>.
+        if command[0] == 'xmltree':
+            call_args = [aapt, 'dump', 'xmltree', str(args.apk), *command[1:]]
+        else:
+            call_args = [aapt, 'dump', *command, str(args.apk)]
+        result = subprocess.run(call_args, text=True,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
         return result.stdout
     badging = dump('badging')
