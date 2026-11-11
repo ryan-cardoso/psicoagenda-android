@@ -1,0 +1,115 @@
+name: PsicoAgenda - Importar codigo e compilar APK
+
+on:
+  push:
+    paths:
+      - "psicoagenda-github-source.zip"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  importar-e-compilar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Abrir repositorio privado
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: Conferir e extrair fontes do ZIP
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path, PurePosixPath
+          from zipfile import ZipFile, BadZipFile
+          import shutil
+
+          archive = Path("psicoagenda-github-source.zip")
+          if not archive.is_file():
+              raise SystemExit("ZIP ausente. Envie psicoagenda-github-source.zip na raiz do repositorio.")
+          if archive.stat().st_size > 10 * 1024 * 1024:
+              raise SystemExit("ZIP acima do limite de 10 MB.")
+          allow_roots = {"app", "gradle", "scripts"}
+          allow_files = {
+              "README.md", "settings.gradle.kts", "build.gradle.kts",
+              "gradle.properties", "gradlew", "gradlew.bat", ".gitignore"
+          }
+          total = 0
+          count = 0
+          try:
+              with ZipFile(archive) as bundle:
+                  for entry in bundle.infolist():
+                      if entry.is_dir():
+                          continue
+                      pure = PurePosixPath(entry.filename)
+                      if (pure.is_absolute() or ".." in pure.parts or
+                          not pure.parts or "\\" in entry.filename):
+                          raise SystemExit(f"Caminho inseguro no ZIP: {entry.filename}")
+                      if pure.parts[0] not in allow_roots and entry.filename not in allow_files:
+                          raise SystemExit(f"Arquivo inesperado no ZIP: {entry.filename}")
+                      if entry.file_size > 3 * 1024 * 1024:
+                          raise SystemExit(f"Arquivo grande demais: {entry.filename}")
+                      total += entry.file_size
+                      count += 1
+                      if total > 12 * 1024 * 1024 or count > 250:
+                          raise SystemExit("Conteudo ZIP ultrapassa limites de seguranca.")
+                      dest = Path(*pure.parts)
+                      dest.parent.mkdir(parents=True, exist_ok=True)
+                      with bundle.open(entry) as source, dest.open("wb") as output:
+                          shutil.copyfileobj(source, output, length=64 * 1024)
+          except BadZipFile as exc:
+              raise SystemExit(f"ZIP invalido: {exc}")
+          if not Path("app/build.gradle.kts").exists():
+              raise SystemExit("O arquivo app/build.gradle.kts nao veio no ZIP.")
+          print(f"Projeto extraido: {count} arquivos ({total} bytes).")
+          PY
+
+      - name: Guardar projeto no repositorio
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f app gradle scripts settings.gradle.kts build.gradle.kts gradle.properties gradlew gradlew.bat .gitignore README.md
+          if git diff --cached --quiet; then
+            echo "Fontes ja estavam atualizadas."
+          else
+            git commit -m "Importar fontes do PsicoAgenda Android para validacao"
+            git push origin HEAD:main
+          fi
+
+      - name: Preparar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Preparar Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Instalar Android SDK 36
+        run: sdkmanager --install 'platforms;android-36' 'build-tools;36.0.0'
+
+      - name: Preparar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Executar testes de permissoes
+        run: python3 -m unittest discover -s scripts/tests -p 'test_*.py' -v
+
+      - name: Compilar aplicativo e testes
+        run: gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug
+
+      - name: Conferir permissoes do APK
+        run: python3 scripts/verificar-permissoes-apk.py app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Disponibilizar APK de testes
+        uses: actions/upload-artifact@v4
+        with:
+          name: PsicoAgenda-APK-TESTES
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
+          if-no-files-found: error
