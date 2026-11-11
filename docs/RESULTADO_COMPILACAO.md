@@ -1,6 +1,6 @@
 # PsicoAgenda - Resultado da compilacao
 
-Execucao: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43115435039
+Execucao: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43115550491
 Resultado geral no momento do registro: failure
 Extracao: success
 Compilacao: skipped
