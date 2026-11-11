@@ -13,7 +13,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -28,7 +27,7 @@ class EncryptedDatabaseSmokeTest {
     @Test fun encryptedRoomDatabaseSurvivesLockAndReopen() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         // CI sobe uma instalacao limpa a cada execucao. Nunca destrua um cofre preexistente.
-        assumeFalse("Somente em instalacao vazia de testes", SecureVault.isConfigured(context))
+        assertFalse("A instalacao de teste nao esta vazia: interromper sem tocar nos dados.", SecureVault.isConfigured(context))
         AppDatabase.lockAndClose()
         val password = "Senha-de-teste-APENAS-CI-2026".toCharArray()
         SecureVault.configure(context, password)
