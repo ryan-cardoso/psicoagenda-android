@@ -1,0 +1,72 @@
+name: PsicoAgenda - Teste real da criptografia no Android
+
+on:
+  push:
+    paths:
+      - ".github/workflows/testar-criptografia-android.yml"
+      - "app/src/androidTest/**"
+      - "app/src/main/java/br/com/psicoagenda/security/**"
+      - "app/src/main/java/br/com/psicoagenda/data/**"
+      - "app/src/main/java/br/com/psicoagenda/backup/**"
+      - "app/build.gradle.kts"
+      - "build.gradle.kts"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-criptografia:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - name: Obter projeto privado
+        uses: actions/checkout@v4
+
+      - name: Preparar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Preparar Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Compilar testes de criptografia (sem pacientes reais)
+        shell: bash
+        run: |
+          gradle --no-daemon --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest
+
+      - name: Liberar aceleracao de emulador via KVM
+        shell: bash
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Rodar criptografia no emulador Android 35
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          emulator-boot-timeout: 600
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            set -o pipefail
+            gradle --no-daemon --stacktrace :app:connectedDebugAndroidTest 2>&1 | tee psicoagenda-cripto-emulador.log
+
+      - name: Publicar resultado dos testes instrumentados
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PsicoAgenda-Resultados-Criptografia-Android
+          path: |
+            app/build/outputs/androidTest-results/connected/
+            app/build/reports/androidTests/connected/
+            psicoagenda-cripto-emulador.log
+          if-no-files-found: warn
+          retention-days: 14
