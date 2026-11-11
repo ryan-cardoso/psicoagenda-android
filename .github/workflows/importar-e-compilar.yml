@@ -5,6 +5,10 @@ on:
     paths:
       - "psicoagenda-github-source.zip"
       - "psicoagenda-github-source (1).zip"
+      - "app/**"
+      - "scripts/**"
+      - "gradle/**"
+      - "*.gradle.kts"
       - ".github/workflows/importar-e-compilar.yml"
   workflow_dispatch:
 
@@ -22,6 +26,7 @@ jobs:
           persist-credentials: true
 
       - name: Conferir e extrair fontes do ZIP
+        if: ${{ hashFiles('app/build.gradle.kts') == '' }}
         id: extract
         shell: bash
         run: |
@@ -73,6 +78,7 @@ jobs:
           PY
 
       - name: Guardar projeto no repositorio
+        if: ${{ steps.extract.outcome == 'success' }}
         shell: bash
         run: |
           git config user.name "github-actions[bot]"
