@@ -1,0 +1,159 @@
+package br.com.psicoagenda.notify
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.util.Base64
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import br.com.psicoagenda.R
+import br.com.psicoagenda.data.AppointmentEntity
+import br.com.psicoagenda.security.SecureVault
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.ZoneId
+
+/** Avisos discretos: sem nomes nas notificações E sem horários em texto claro nas preferências. */
+object ReminderScheduler {
+    private const val PREFS = "psicoagenda_reminder_schedule"
+    private const val CHANNEL = "consultas_discretas"
+    private const val FIELD_ENCRYPTED = "entries_sealed_v1"
+    private const val MAX_ENTRIES = 80
+
+    private fun planned(context: Context, appointments: List<AppointmentEntity>): List<PlannedReminder> {
+        val minutes = context.getSharedPreferences("psicoagenda_local_preferences", Context.MODE_PRIVATE)
+            .getInt("reminder_minutes", 30).coerceIn(5, 180)
+        return ReminderPlan.plan(appointments.map {
+            ReminderSlot(it.id, it.date, it.time, it.status)
+        }, minutes, System.currentTimeMillis(), ZoneId.systemDefault(), MAX_ENTRIES)
+    }
+
+    private fun persistForBoot(context: Context, items: List<PlannedReminder>) {
+        val entries = JSONArray()
+        items.forEach { e ->
+            entries.put(JSONObject().put("at", e.at).put("code", e.code)
+                .put("slot", e.slot).put("lead", e.lead))
+        }
+        // Os metadados dos horários ficam cifrados mesmo com o aplicativo bloqueado.
+        val plain = entries.toString().toByteArray(Charsets.UTF_8)
+        val sealed = try { SecureVault.sealLocalBackup(plain) } finally { plain.fill(0) }
+        val stored = Base64.encodeToString(sealed, Base64.NO_WRAP)
+        check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(FIELD_ENCRYPTED, stored)
+            .remove("entries") // remove plano antigo em texto claro, se existir
+            .commit()) { "Falha ao gravar lembretes cifrados." }
+    }
+
+    private fun readForBoot(context: Context): JSONArray {
+        val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val encrypted = preferences.getString(FIELD_ENCRYPTED, null)
+        if (encrypted != null) {
+            val packed = Base64.decode(encrypted, Base64.NO_WRAP)
+            val unpacked = SecureVault.openLocalBackup(packed)
+            return try { JSONArray(String(unpacked, Charsets.UTF_8)) }
+            finally { unpacked.fill(0) }
+        }
+        // Migração de instalações anteriores; recriptografa na primeira leitura possível.
+        val legacy = preferences.getString("entries", null) ?: return JSONArray()
+        val array = JSONArray(legacy)
+        require(array.length() <= MAX_ENTRIES) { "Agenda antiga de avisos inválida." }
+        val items = (0 until array.length()).mapNotNull { i ->
+            val e = array.optJSONObject(i) ?: return@mapNotNull null
+            val slot = e.optString("slot")
+            if (slot.isBlank()) return@mapNotNull null
+            PlannedReminder(e.optInt("code"), e.optLong("at"), slot, e.optInt("lead", 30))
+        }
+        persistForBoot(context, items)
+        val migrated = JSONArray()
+        items.forEach { e -> migrated.put(JSONObject().put("code", e.code).put("at", e.at)
+            .put("slot", e.slot).put("lead", e.lead)) }
+        return migrated
+    }
+
+    fun schedule(context: Context, appointments: List<AppointmentEntity>) {
+        val items = planned(context, appointments)
+        // Só altera alarmes existentes depois que o novo plano estiver salvo em segurança.
+        persistForBoot(context, items)
+        val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val previous = JSONArray(preferences.getString("scheduled", "[]") ?: "[]")
+        for (i in 0 until previous.length()) manager.cancel(pending(context, previous.optInt(i)))
+        val saved = JSONArray()
+        for (e in items) {
+            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, e.at, pending(context, e.code))
+            saved.put(e.code)
+        }
+        preferences.edit().putString("scheduled", saved.toString()).apply()
+    }
+
+    fun rescheduleAfterBoot(context: Context) {
+        // BootReceiver não abre o SQLCipher; usa exclusivamente plano cifrado pelo Keystore.
+        try {
+            val entries = readForBoot(context)
+            val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val now = System.currentTimeMillis()
+            val used = HashSet<Int>()
+            for (i in 0 until minOf(entries.length(), MAX_ENTRIES)) {
+                val e = entries.optJSONObject(i) ?: continue
+                val code = e.optInt("code")
+                if (!used.add(code)) continue
+                manager.cancel(pending(context, code))
+                val at = if (e.has("slot")) {
+                    ReminderTime.alarmEpochMillis(e.getString("slot"), e.optInt("lead", 30), ZoneId.systemDefault())
+                } else e.optLong("at")
+                if (at > now) manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending(context, code))
+            }
+        } catch (_: Exception) {
+            // Falha fechada: jamais expor datas ou desbloquear o banco no boot.
+            // O plano é refeito quando o app for aberto e o cofre desbloqueado.
+        }
+    }
+
+    /** Mantida para compatibilidade com chamadores anteriores; schedule já persiste o plano. */
+    fun saveScheduleForBoot(context: Context, appointments: List<AppointmentEntity>) {
+        persistForBoot(context, planned(context, appointments))
+    }
+
+    private fun pending(context: Context, code: Int): PendingIntent =
+        PendingIntent.getBroadcast(context, code, Intent(context, ReminderReceiver::class.java).apply {
+            putExtra("id", code)
+        }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+    fun sendNotification(context: Context, id: Int) {
+        if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED) return
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Lembretes de compromissos",
+            NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "Lembretes discretos sem identificação de pacientes"
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
+        })
+        val notification = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("PsicoAgenda")
+            .setContentText("Você tem um compromisso agendado em breve.")
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+            .setAutoCancel(true)
+            .build()
+        NotificationManagerCompat.from(context).notify(id, notification)
+    }
+}
+
+class ReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        ReminderScheduler.sendNotification(context, intent.getIntExtra("id", 0))
+    }
+}
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_TIMEZONE_CHANGED ||
+            intent.action == Intent.ACTION_TIME_CHANGED) ReminderScheduler.rescheduleAfterBoot(context)
+    }
+}
