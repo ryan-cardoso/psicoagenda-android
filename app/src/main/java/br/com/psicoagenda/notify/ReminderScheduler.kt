@@ -41,9 +41,9 @@ object ReminderScheduler {
             entries.put(JSONObject().put("at", e.at).put("code", e.code)
                 .put("slot", e.slot).put("lead", e.lead))
         }
-        // Os metadados dos horários ficam cifrados mesmo com o aplicativo bloqueado.
+        // Plano sem nomes, cifrado pelo Keystore: o Android pode rearmar alarmes após reinício.
         val plain = entries.toString().toByteArray(Charsets.UTF_8)
-        val sealed = try { SecureVault.sealLocalBackup(plain) } finally { plain.fill(0) }
+        val sealed = try { SecureVault.sealBootReminderPlan(plain) } finally { plain.fill(0) }
         val stored = Base64.encodeToString(sealed, Base64.NO_WRAP)
         check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(FIELD_ENCRYPTED, stored)
@@ -56,7 +56,7 @@ object ReminderScheduler {
         val encrypted = preferences.getString(FIELD_ENCRYPTED, null)
         if (encrypted != null) {
             val packed = Base64.decode(encrypted, Base64.NO_WRAP)
-            val unpacked = SecureVault.openLocalBackup(packed)
+            val unpacked = SecureVault.openBootReminderPlan(packed)
             return try { JSONArray(String(unpacked, Charsets.UTF_8)) }
             finally { unpacked.fill(0) }
         }
@@ -94,7 +94,7 @@ object ReminderScheduler {
     }
 
     fun rescheduleAfterBoot(context: Context) {
-        // BootReceiver não abre o SQLCipher; usa exclusivamente plano cifrado pelo Keystore.
+        // BootReceiver não abre o SQLCipher: usa somente o plano discreto cifrado no Keystore.
         try {
             val entries = readForBoot(context)
             val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
