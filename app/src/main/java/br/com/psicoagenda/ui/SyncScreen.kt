@@ -29,6 +29,7 @@ fun SyncScreen(vm: MainViewModel) {
     var upcomingAction by remember { mutableStateOf("DISCOVER") }
     var permissionHint by remember { mutableStateOf("") }
     var preflightError by remember { mutableStateOf("") }
+    var previewReady by remember { mutableStateOf(false) }
     var conflicts by remember { mutableIntStateOf(-1) }
     var additions by remember { mutableIntStateOf(0) }
     var conflictItems by remember { mutableStateOf<List<SyncConflict>>(emptyList()) }
@@ -68,24 +69,36 @@ fun SyncScreen(vm: MainViewModel) {
         decisions.clear()
         confirmDecisions = ""
         preflightError = ""
+        previewReady = false
         val remote = controller.incoming ?: return@LaunchedEffect
         try {
             val db = AppDatabase.get(context)
             val local = BackupManager.capture(db)
             val baseline = db.dao().baselinesForPeer(remote.fromId)
             val merged = SyncMergeEngine.merge(local, remote.snapshot, baseline)
-            // Mesmo registros com IDs diferentes podem colidir no MESMO horário.
-            // Recusar a prévia antes de oferecer o botão de confirmação.
-            try {
-                BackupManager.validate(merged.merged)
-            } catch (e: Exception) {
-                preflightError = "Agenda ou dados incompatíveis: ${e.message}. " +
-                    "Não mescle: revise os horários e guarde backup dos dois aparelhos."
-            }
             conflicts = merged.conflicts.size
             conflictItems = merged.conflicts
             additions = merged.newRecords
         } catch (e: Exception) { permissionHint = "Falha ao conferir dados recebidos: ${e.message}" }
+    }
+
+    // Revalidar a agenda resultante após CADA escolha. Uma escolha recebida
+    // pode liberar o horário que a prévia conservadora local mantinha ocupado.
+    LaunchedEffect(controller.incoming, decisions.toMap()) {
+        previewReady = false
+        preflightError = ""
+        val remote = controller.incoming ?: return@LaunchedEffect
+        try {
+            val db = AppDatabase.get(context)
+            val local = BackupManager.capture(db)
+            val merged = SyncMergeEngine.merge(local, remote.snapshot,
+                db.dao().baselinesForPeer(remote.fromId), decisions.toMap())
+            BackupManager.validate(merged.merged)
+            previewReady = true
+        } catch (e: Exception) {
+            preflightError = "Agenda ou dados incompatíveis: ${e.message}. " +
+                "Revise as escolhas e os horários antes de mesclar."
+        }
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -163,7 +176,7 @@ fun SyncScreen(vm: MainViewModel) {
                     }
                 } else Text("Analisando alterações...")
                 val allDecided = conflictItems.all { decisions.containsKey("${it.type}|${it.id}") }
-                Button(enabled = preflightError.isBlank() &&
+                Button(enabled = previewReady && preflightError.isBlank() &&
                         (conflicts == 0 || (conflicts > 0 && allDecided && confirmDecisions == "CONFIRMAR")),
                     onClick = { controller.applyIncoming(AppDatabase.get(context), decisions.toMap(), vm::reportMessage) }) {
                     Text(if (conflicts == 0) "Mesclar sem conflitos" else "Aplicar decisões confirmadas")
@@ -202,3 +215,4 @@ private fun describeConflict(snapshot: Snapshot?, conflict: SyncConflict): Strin
         else -> null
     } ?: "Não encontrado"
 }
+

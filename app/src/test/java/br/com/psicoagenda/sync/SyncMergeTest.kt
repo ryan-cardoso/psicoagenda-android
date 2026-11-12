@@ -98,4 +98,22 @@ class SyncMergeTest {
         val b = a.copy(phone="011")
         assertEquals(1, SyncMergeEngine.merge(snapshot(a), snapshot(b), baseline).conflicts.size)
     }
+    @Test fun `escolha recebida pode resolver colisao da previa local`() {
+        val patient = PatientEntity("p", "Pessoa fictícia")
+        val localSlot = br.com.psicoagenda.data.AppointmentEntity("a", "p", "2026-11-18", "09:00")
+        val remoteSlot = localSlot.copy(time = "11:00", version = 2)
+        val newSlot = localSlot.copy(id = "b", time = "09:30")
+        val local = snapshot(patient).copy(appointments = listOf(localSlot))
+        val remote = snapshot(patient).copy(appointments = listOf(remoteSlot, newSlot))
+        br.com.psicoagenda.backup.BackupManager.validate(local)
+        br.com.psicoagenda.backup.BackupManager.validate(remote)
+        assertThrows(IllegalArgumentException::class.java) {
+            br.com.psicoagenda.backup.BackupManager.validate(SyncMergeEngine.merge(local, remote, emptyList()).merged)
+        }
+        val resolved = SyncMergeEngine.merge(local, remote, emptyList(), mapOf("appointment|a" to "REMOTE"))
+        assertTrue(resolved.conflicts.isEmpty())
+        br.com.psicoagenda.backup.BackupManager.validate(resolved.merged)
+        assertEquals(2, resolved.merged.appointments.size)
+    }
 }
+
