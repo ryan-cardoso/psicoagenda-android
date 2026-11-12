@@ -29,6 +29,12 @@ class UserJourneyTest {
         tap("Salvar")
         waitFor(name)
         ui.onNodeWithText(name).assertIsDisplayed()
+        // O aviso transitório de gravação pode cobrir o último cartão do menu.
+        // Esperar a confirmação e seu desaparecimento antes da próxima navegação.
+        waitFor("Paciente salvo neste aparelho.")
+        ui.waitUntil(timeoutMillis = 15000) {
+            ui.onAllNodesWithText("Paciente salvo neste aparelho.").fetchSemanticsNodes().isEmpty()
+        }
     }
     private fun unlock() {
         waitFor("Desbloquear dados locais")
