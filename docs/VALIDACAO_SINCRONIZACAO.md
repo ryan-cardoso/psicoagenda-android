@@ -25,7 +25,7 @@ O projeto funciona sem servidor externo e não usa dados reais durante os testes
 - Compilação Android e testes JVM: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43195528791
 - Teste instrumentado Android com rollback de mesclagem: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43195577340
 
-O resultado do teste instrumentado **deve ser conferido no link acima**. Este documento não marca a validação como aprovada até a confirmação do resultado final no GitHub.
+**Resultado confirmado:** execução do emulador Android 35 concluída com sucesso, 4 testes instrumentados executados, 0 falhas e 0 ignorados. Inclui `conflictingRemoteAppointmentsNeverPartiallyModifyDatabase`, que verificou rollback e ausência de mudanças de agenda/auditoria/linha-base quando uma mesclagem deveria ser recusada. O teste da política de sessão Nearby foi executado como teste JVM no fluxo de compilação.
 
 ## Validações restantes e limites
 
