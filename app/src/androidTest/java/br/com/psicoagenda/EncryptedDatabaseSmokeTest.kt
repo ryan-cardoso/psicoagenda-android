@@ -1,5 +1,6 @@
 package br.com.psicoagenda
 
+import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import android.content.Context
@@ -123,10 +124,33 @@ class EncryptedDatabaseSmokeTest {
                 SecureVault.unlock(context, "senha-invalida-para-este-cofre".toCharArray())
             }.isFailure)
         assertFalse("Cofre abriu com senha incorreta", SecureVault.isOpen())
+
+        // Simula um registro biométrico INUTILIZÁVEL após troca de digitais
+        // ou perda da chave Keystore; isso não pode impedir a senha principal.
+        val bioPrefs = context.getSharedPreferences("psicoagenda_biometric_v1", Context.MODE_PRIVATE)
+        assertTrue(bioPrefs.edit().putString("iv", "AAAA")
+            .putString("wrapped", "AAAA").commit())
+        assertTrue("A credencial simulada não foi registrada", BiometricVault.enabled(context))
+        assertTrue("Uma credencial biométrica inválida foi aceita",
+            runCatching { BiometricVault.prepareUnlock(context) }.isFailure)
+        assertFalse("Biometria inválida abriu o cofre", SecureVault.isOpen())
+
         SecureVault.unlock(context, "Senha-de-teste-APENAS-CI-2026".toCharArray())
         assertArrayEquals("Cópia local não reabriu após desbloqueio",
             localSample, SecureVault.openLocalBackup(localCipher))
         assertEquals(1, AppDatabase.get(context).dao().allPatients().count { it.id == id })
+        BiometricVault.disable(context)
+
+        // Ao surgir outra Activity, nenhuma chave de uma tela anterior
+        // pode continuar liberando prontuários sem autenticação nova.
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity {
+                assertFalse("Outra Activity herdou cofre aberto", SecureVault.isOpen())
+                assertTrue("Cofre existente foi esquecido", SecureVault.isConfigured(context))
+                assertTrue("Banco abriu sem nova senha",
+                    runCatching { AppDatabase.get(context) }.isFailure)
+            }
+        }
         AppDatabase.lockAndClose()
     }
 }
