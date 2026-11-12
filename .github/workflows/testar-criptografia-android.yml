@@ -6,6 +6,7 @@ on:
       - ".github/workflows/testar-criptografia-android.yml"
       - "app/src/androidTest/**"
       - "app/src/main/java/br/com/psicoagenda/security/**"
+      - "app/src/main/java/br/com/psicoagenda/notify/**"
       - "app/src/main/java/br/com/psicoagenda/data/**"
       - "app/src/main/java/br/com/psicoagenda/backup/**"
       - "app/build.gradle.kts"
@@ -99,7 +100,8 @@ jobs:
           required = {"encryptedRoomDatabaseSurvivesLockAndReopen",
                       "screenIsProtectedAgainstScreenshots",
                       "portableBackupRestoresUnderDifferentSqlCipherKey",
-                      "conflictingRemoteAppointmentsNeverPartiallyModifyDatabase"}
+                      "conflictingRemoteAppointmentsNeverPartiallyModifyDatabase",
+                      "encryptedRemindersRearmWithVaultLocked"}
           print("Arquivos XML:", len(files), "Testes:", cases, "Falhas:", failures, "Ignorados:", skipped)
           missing = sorted(required - set(cases))
           if missing:
