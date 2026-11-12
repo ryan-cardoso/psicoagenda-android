@@ -30,8 +30,24 @@ class UserJourneyTest {
             .performSemanticsAction(SemanticsActions.OnClick) { it() }
     }
     private fun showPatient(name: String) {
-        ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(name))
-        ui.onNodeWithText(name).assertIsDisplayed()
+        // A navegação pode terminar antes da primeira emissão assíncrona do Room.
+        // Procurar e rolar até o registro real; ausência permanente continua falhando.
+        var lastFailure: AssertionError? = null
+        try {
+            ui.waitUntil(timeoutMillis = 60000) {
+                try {
+                    ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(name))
+                    ui.onNodeWithText(name).assertIsDisplayed()
+                    true
+                } catch (error: AssertionError) {
+                    lastFailure = error
+                    false
+                }
+            }
+        } catch (error: Throwable) {
+            ui.onRoot(useUnmergedTree = true).printToLog("PsicoAgenda-CI")
+            throw AssertionError("Registro não apareceu após carregar o banco: $name", lastFailure ?: error)
+        }
     }
     private fun createPatient(name: String) {
         ui.onNode(hasText("Novo", substring = true) and hasClickAction()).performClick()
