@@ -1,4 +1,4 @@
-# PsicoAgenda Android — 0.14
+# PsicoAgenda Android — 0.15 RC1
 
 Aplicativo local para uma profissional de psicologia, com interface para tablet e celular Android. Sem backend de prontuários e sem permissão INTERNET no manifesto do APK verificado pelo CI. O GitHub armazena somente código e dados fictícios de teste.
 
@@ -32,3 +32,7 @@ Sincronização é manual, em ambos os sentidos, entre aparelhos próximos. Não
 A assinatura usa os segredos `PSICOAGENDA_KEYSTORE_BASE64`, `PSICOAGENDA_KEYSTORE_PASSWORD`, `PSICOAGENDA_KEY_ALIAS` e `PSICOAGENDA_KEY_PASSWORD`. Nunca enviar esses valores em chat nem versionar o keystore. A cópia temporária da chave é removida ao terminar a assinatura.
 
 Resultados desta revisão: [docs/REVISAO_V014.md](docs/REVISAO_V014.md). Critérios físicos restantes: [docs/CRITERIOS_LIBERACAO_CLINICA.md](docs/CRITERIOS_LIBERACAO_CLINICA.md). Nenhuma instalação faz parte desta revisão.
+
+## Distribuição 0.15 RC1
+
+A versão de distribuição está sendo validada em debug e release, incluindo jornada de interface em celular e tablet emulados. A assinatura privada usa a identidade documentada em [docs/ASSINATURA_APK.md](docs/ASSINATURA_APK.md), com reserva permanente do proprietário. Consulte o resultado final em [docs/DISTRIBUICAO_V015.md](docs/DISTRIBUICAO_V015.md). Testes físicos continuam separados de testes de emulador.
