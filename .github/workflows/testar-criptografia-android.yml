@@ -39,6 +39,16 @@ jobs:
         run: |
           gradle --no-daemon --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest
 
+      - name: Liberar armazenamento para emulador Android
+        shell: bash
+        run: |
+          echo "Espaco antes da limpeza:"
+          df -h /
+          # Ferramentas preinstaladas do runner, nao usadas pelo PsicoAgenda.
+          sudo rm -rf /usr/share/dotnet /usr/local/share/powershell /opt/ghc
+          echo "Espaco depois da limpeza:"
+          df -h /
+
       - name: Liberar aceleracao de emulador via KVM
         shell: bash
         run: |
@@ -55,7 +65,7 @@ jobs:
           disk-size: 2048M
           emulator-boot-timeout: 600
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -partition-size 1024
           script: bash -o pipefail -c 'gradle --no-daemon --stacktrace :app:connectedDebugAndroidTest 2>&1 | tee psicoagenda-cripto-emulador.log'
 
       - name: Confirmar que o teste Android realmente executou e passou
