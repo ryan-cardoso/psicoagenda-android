@@ -138,6 +138,11 @@ class NearbySyncManager(private val context: Context) {
                 if (payload.type == Payload.Type.FILE) payload.close()
                 return // não aceitar dados de aparelho desconectado ou ainda não autenticado
             }
+            if (incoming != null) {
+                if (payload.type == Payload.Type.FILE) payload.close()
+                status = "Já existe uma transferência recebida. Confirme ou descarte antes de receber outra."
+                return
+            }
             try {
                 when (payload.type) {
                     Payload.Type.BYTES -> {
