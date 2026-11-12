@@ -18,6 +18,16 @@ O aplicativo armazena dados de saúde sensíveis. Uma compilação verde ou crip
 - [x] Simulação de configuração biométrica inválida com desbloqueio posterior pela senha principal e bloqueio ao iniciar nova Activity, no Android emulado. Execução: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43202280759
 - [ ] Testes completos de biometria forte em Android físico.
 
+## Revisão funcional 0.14
+
+- [x] Teste transacional de recorrência com conflito, remarcação, pagamento parcial e histórico de paciente arquivado, incluindo preservação de evolução e documento.
+- [x] Compilação, testes JVM, lint sem erros e inspeção das permissões do APK debug.
+- [x] Sete testes instrumentados aprovados, zero falhas e zero ignorados na revisão `e9f8d625f12625802e44d647c603f7220fa992e5`.
+
+Evidências: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43208342475 e https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43208342299.
+
+Esta evidência não conclui os testes físicos abaixo nem a assinatura permanente. O fluxo manual de release foi preparado, mas ainda não executado. Relatório: [REVISAO_V014.md](REVISAO_V014.md).
+
 ## Testes obrigatórios nos dois aparelhos Android (dados fictícios)
 
 1. **Tablet principal**: instalar APK de distribuição assinado; criar senha; cadastrar pacientes fictícios, consultas, prontuário e pagamento.
@@ -42,3 +52,4 @@ O aplicativo armazena dados de saúde sensíveis. Uma compilação verde ou crip
 ## Uso do GitHub
 
 As compilações e testes ficam em **Actions**. Para uso clínico real, o resultado de todos os itens aplicáveis deve ser registrado com links para execução e evidências. Este documento é uma lista de verificação, não uma certificação jurídica ou de segurança.
+
