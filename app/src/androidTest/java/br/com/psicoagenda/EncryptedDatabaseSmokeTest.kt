@@ -45,6 +45,13 @@ class EncryptedDatabaseSmokeTest {
         assertTrue("Cópia local modificada foi aceita",
             runCatching { SecureVault.openLocalBackup(tamperedLocal) }.isFailure)
 
+        // Alarmes podem ser rearmados no boot, SEM desbloquear prontuários.
+        val bootPlan = """[{"slot":"2026-11-14T11:00","lead":30,"code":101}]"""
+            .toByteArray(Charsets.UTF_8)
+        val encryptedBootPlan = SecureVault.sealBootReminderPlan(bootPlan)
+        assertFalse("Plano de lembretes foi armazenado em claro",
+            encryptedBootPlan.contentEquals(bootPlan))
+
         val id = UUID.randomUUID().toString()
         val database = AppDatabase.get(context)
         database.dao().insertPatient(PatientEntity(id, "Paciente ficticio para teste", defaultFeeCents = 15000))
@@ -99,6 +106,13 @@ class EncryptedDatabaseSmokeTest {
         assertFalse(SecureVault.isOpen())
         assertTrue("Cópia local abriu enquanto o cofre estava bloqueado",
             runCatching { SecureVault.openLocalBackup(localCipher) }.isFailure)
+        assertArrayEquals("Android não conseguiu ler plano sem nomes após o bloqueio",
+            bootPlan, SecureVault.openBootReminderPlan(encryptedBootPlan))
+        val corruptedBoot = encryptedBootPlan.clone()
+        corruptedBoot[corruptedBoot.lastIndex] =
+            (corruptedBoot.last().toInt() xor 1).toByte()
+        assertTrue("Plano de lembretes adulterado foi aceito",
+            runCatching { SecureVault.openBootReminderPlan(corruptedBoot) }.isFailure)
         assertFalse("Biometria não deveria estar ativada no emulador vazio", BiometricVault.enabled(context))
         assertTrue("Biometria sem cadastro tentou abrir o cofre",
             runCatching { BiometricVault.prepareUnlock(context) }.isFailure)
