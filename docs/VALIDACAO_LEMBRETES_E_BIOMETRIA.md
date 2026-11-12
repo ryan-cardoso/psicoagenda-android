@@ -16,8 +16,10 @@ A rotina de lembretes agora possui teste instrumentado Android que:
 O teste de emulador inclui ainda SQLCipher, backups e rollback de sincronização; o fluxo só fica verde se **todos os testes exigidos forem realmente executados, sem falhas ou testes ignorados**.
 
 Execuções:
-- Compilação: https://github.com/praimoshutsik/psicoagenda-android/actions
-- Testes Android: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43198793385
+- Compilação APK: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43198980358
+- Testes Android: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43198980351
+
+**Resultado real confirmado:** Android 35 emulado; 6 testes instrumentados executados, 0 falhas e 0 ignorados. O GitHub validou explicitamente os testes `encryptedRemindersRearmWithVaultLocked` e `notificationContainsNoPatientIdentifiersAndIsSecretOnLockscreen` junto com os quatro testes de segurança anteriores.
 
 ## O que este teste NÃO prova
 
