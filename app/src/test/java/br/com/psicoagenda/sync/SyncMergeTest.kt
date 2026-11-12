@@ -15,6 +15,21 @@ class SyncMergeTest {
     )
     private val baseline = SyncMergeEngine.newBaselines("celular", snapshot(PatientEntity("p", "Pessoa fictícia")))
 
+    @Test fun `consultas criadas com IDs diferentes no mesmo horario devem impedir mesclagem`() {
+        val patient = PatientEntity("p", "Pessoa fictícia")
+        val appointmentOne = br.com.psicoagenda.data.AppointmentEntity(
+            "a-tablet", "p", "2026-11-18", "09:00", durationMinutes = 50)
+        val appointmentTwo = br.com.psicoagenda.data.AppointmentEntity(
+            "a-celular", "p", "2026-11-18", "09:30", durationMinutes = 50)
+        val local = snapshot(patient).copy(appointments = listOf(appointmentOne))
+        val remote = snapshot(patient).copy(appointments = listOf(appointmentTwo))
+        val result = SyncMergeEngine.merge(local, remote, emptyList())
+        assertEquals(2, result.merged.appointments.size)
+        assertThrows(IllegalArgumentException::class.java) {
+            br.com.psicoagenda.backup.BackupManager.validate(result.merged)
+        }
+    }
+
     @Test fun `modificacoes concorrentes exigem decisao`() {
         val previous = PatientEntity("p", "Pessoa fictícia")
         val local = previous.copy(phone = "111", version = 2)
