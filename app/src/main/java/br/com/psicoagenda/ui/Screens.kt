@@ -288,6 +288,7 @@ private fun AppointmentItem(appt: AppointmentEntity, patientName: String, paidCe
             Text(appt.time, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
+                Text(shortDate(LocalDate.parse(appt.date)), style = MaterialTheme.typography.labelSmall)
                 Text(patientName, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("${appt.durationMinutes} min · ${price(appt.feeCents)} · Pago ${price(paidCents)}",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -348,8 +349,12 @@ private fun AgendaScreen(
     var agendaMode by rememberSaveable { mutableStateOf("SEMANA") }
     val selected = LocalDate.parse(dateText)
     val firstOfWeek = selected.with(DayOfWeek.MONDAY)
-    val dayAppointments = appts.filter { it.date == dateText }.sortedBy { it.time }
-    val dayBlocks = blocks.filter { it.date == dateText }.sortedBy { it.startTime }
+    val rangeStart = if (agendaMode == "SEMANA") firstOfWeek else selected
+    val rangeEnd = if (agendaMode == "SEMANA") firstOfWeek.plusDays(6) else selected
+    val dayAppointments = appts.filter { it.date >= rangeStart.toString() && it.date <= rangeEnd.toString() }
+        .sortedWith(compareBy<AppointmentEntity> { it.date }.thenBy { it.time })
+    val dayBlocks = blocks.filter { it.date >= rangeStart.toString() && it.date <= rangeEnd.toString() }
+        .sortedWith(compareBy<TimeBlockEntity> { it.date }.thenBy { it.startTime })
     val names = patients.associateBy { it.id }
     val paidByAppointment = payments.groupBy { it.appointmentId }.mapValues { (_, ps) -> ps.sumOf { it.amountCents } }
     var showAppointmentForm by remember { mutableStateOf(false) }
@@ -442,7 +447,7 @@ private fun AgendaScreen(
                 OutlinedButton(onClick = { showBlockForm = true }, modifier = Modifier.weight(1f)) { Text("Bloquear horário") }
             }
         }
-        item { Text("${shortDate(selected)} · ${dayAppointments.size} consulta(s)", fontWeight = FontWeight.SemiBold) }
+        item { Text("${shortDate(rangeStart)} a ${shortDate(rangeEnd)} · ${dayAppointments.size} consulta(s)", fontWeight = FontWeight.SemiBold) }
         if (dayAppointments.isEmpty() && dayBlocks.isEmpty()) item { EmptyState("Nenhum compromisso", "Os horários desse dia estão livres.") }
         items(dayAppointments, key = { it.id }) { item ->
             AppointmentItem(item, names[item.patientId]?.name ?: "Paciente", paidByAppointment[item.id] ?: 0L,
@@ -450,7 +455,7 @@ private fun AgendaScreen(
         }
         items(dayBlocks, key = { it.id }) { block ->
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF1E6))) {
-                Text("🔒 ${block.startTime} · ${block.reason} (${block.durationMinutes} min)", Modifier.padding(15.dp), fontSize = 13.sp)
+                Text("🔒 ${shortDate(LocalDate.parse(block.date))} ${block.startTime} · ${block.reason} (${block.durationMinutes} min)", Modifier.padding(15.dp), fontSize = 13.sp)
             }
         }
         item {
@@ -520,33 +525,51 @@ private fun PatientsScreen(patients: List<PatientEntity>, appts: List<Appointmen
 private fun FinanceScreen(
     patients: List<PatientEntity>, appts: List<AppointmentEntity>, payments: List<PaymentEntity>, vm: MainViewModel
 ) {
-    var monthText by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
-    val selectedMonth = YearMonth.parse(monthText)
-    val paidThisMonth = payments.filter { it.paidOn.startsWith(monthText) }.sumOf { it.amountCents }
-    val monthlyAppointments = appts.filter { it.date.startsWith(monthText) }
+    var dateText by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+    var period by rememberSaveable { mutableStateOf("MES") }
+    val anchor = LocalDate.parse(dateText)
+    val range = br.com.psicoagenda.domain.FinancialRules.range(anchor, period)
+    val monthlyAppointments = appts.filter { it.date >= range.first.toString() && it.date <= range.second.toString() }
     val completed = monthlyAppointments.filter { it.status == "REALIZADO" }
     val perAppointment = payments.groupBy { it.appointmentId }.mapValues { (_, ps) -> ps.sumOf { it.amountCents } }
-    val pending = monthlyAppointments.filter { it.status == "REALIZADO" || (it.status == "FALTOU" && it.chargeNoShow) }
-        .sumOf { (it.feeCents - (perAppointment[it.id] ?: 0L)).coerceAtLeast(0L) }
+    val summary = br.com.psicoagenda.domain.FinancialRules.summarize(range,
+        appts.map { br.com.psicoagenda.domain.FinancialCharge(LocalDate.parse(it.date), it.feeCents,
+            perAppointment[it.id] ?: 0L, it.status, it.chargeNoShow) },
+        payments.map { br.com.psicoagenda.domain.FinancialReceipt(LocalDate.parse(it.paidOn), it.amountCents) })
     val nameById = patients.associateBy { it.id }
     var selected by remember { mutableStateOf<AppointmentEntity?>(null) }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
-        item { ContentTitle("Financeiro", "Recebimentos por data do pagamento; pendências por consulta realizada") }
+        item { ContentTitle("Financeiro", "Recebido pela data do pagamento; saldos pela data da consulta") }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("DIA" to "Dia", "SEMANA" to "Semana", "MES" to "Mês", "ANO" to "Ano").forEach { (key, label) ->
+                    FilterChip(selected = period == key, onClick = { period = key }, label = { Text(label) })
+                }
+            }
+        }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { monthText = selectedMonth.minusMonths(1).toString() }) { Icon(Icons.Outlined.ChevronLeft, "Mês anterior") }
-                Text(selectedMonth.format(MONTH_FORMAT).replaceFirstChar { it.titlecase(PT) }, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                IconButton(onClick = { monthText = selectedMonth.plusMonths(1).toString() }) { Icon(Icons.Outlined.ChevronRight, "Próximo mês") }
+                IconButton(onClick = { dateText = br.com.psicoagenda.domain.FinancialRules.move(anchor, period, -1).toString() }) {
+                    Icon(Icons.Outlined.ChevronLeft, "Período anterior")
+                }
+                DateButton(date = anchor, onSelect = { dateText = it.toString() })
+                IconButton(onClick = { dateText = br.com.psicoagenda.domain.FinancialRules.move(anchor, period, 1).toString() }) {
+                    Icon(Icons.Outlined.ChevronRight, "Próximo período")
+                }
             }
+            Text("${shortDate(range.first)} a ${shortDate(range.second)}")
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SummaryCard("Recebido no mês", price(paidThisMonth), Modifier.weight(1f))
-                SummaryCard("Pendente das realizadas", price(pending), Modifier.weight(1f))
+                SummaryCard("Recebido", price(summary.receivedCents), Modifier.weight(1f))
+                SummaryCard("A receber", price(summary.expectedCents), Modifier.weight(1f))
             }
         }
+        item { SummaryCard("Pendente de realizadas e faltas cobradas", price(summary.dueCents)) }
+        item { Text("A receber inclui sessões agendadas e saldos já devidos. Não inclui canceladas, remarcadas ou faltas sem cobrança.",
+            style = MaterialTheme.typography.bodySmall) }
         item { Text("${completed.size} atendimento(s) realizado(s)", fontWeight = FontWeight.SemiBold) }
-        if (monthlyAppointments.isEmpty()) item { EmptyState("Sem movimentos", "As consultas e pagamentos aparecerão aqui.") }
+        if (monthlyAppointments.isEmpty() && summary.receivedCents == 0L) item { EmptyState("Sem movimentos", "As consultas e pagamentos aparecerão aqui.") }
         items(monthlyAppointments.sortedWith(compareByDescending<AppointmentEntity> { it.date }.thenByDescending { it.time }), key = { it.id }) { appt ->
             AppointmentItem(appt, nameById[appt.patientId]?.name ?: "Paciente", perAppointment[appt.id] ?: 0L,
                 nameById[appt.patientId]?.colorArgb ?: 0xFF5967A8) { selected = appt }
@@ -558,4 +581,5 @@ private fun FinanceScreen(
         AppointmentDetailDialog(appt, nameById[appt.patientId]?.name ?: "Paciente", perAppointment[appt.id] ?: 0L, vm) { selected = null }
     }
 }
+
 

@@ -2,6 +2,8 @@ package br.com.psicoagenda.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -35,7 +37,7 @@ fun CustomizeScreen(vm: MainViewModel) {
             } catch (e: Exception) { vm.reportMessage(e.message ?: "Imagem inválida.") }
         }
     }
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
         Text("Personalização", style = MaterialTheme.typography.titleLarge)
         OutlinedTextField(name, { name = it.take(90) }, label = { Text("Nome profissional/consultório") },
             modifier = Modifier.fillMaxWidth())
@@ -68,3 +70,4 @@ fun CustomizeScreen(vm: MainViewModel) {
             style = MaterialTheme.typography.bodySmall)
     }
 }
+

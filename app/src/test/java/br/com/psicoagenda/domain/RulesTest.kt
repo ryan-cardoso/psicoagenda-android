@@ -39,4 +39,14 @@ class RulesTest {
     fun `valor negativo nao e permitido`() {
         MoneyRules.parseCents("-1,00")
     }
+    @Test(timeout = 1000) fun `sugestoes noturnas nao atravessam meia noite nem repetem o dia`() {
+        val day = LocalDate.of(2026, 12, 1)
+        assertEquals(listOf(LocalTime.of(23, 0)), SchedulingRules.availableTimes(
+            day, LocalTime.of(23, 0), LocalTime.of(23, 59), emptyList(), durationMinutes = 50))
+        assertTrue(SchedulingRules.availableTimes(day, LocalTime.of(23, 30),
+            LocalTime.of(23, 59), emptyList(), durationMinutes = 50).isEmpty())
+        assertTrue(SchedulingRules.availableTimes(day, LocalTime.of(19, 0),
+            LocalTime.of(8, 0), emptyList()).isEmpty())
+    }
 }
+

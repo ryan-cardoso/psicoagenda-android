@@ -3,14 +3,11 @@ name: PsicoAgenda - Seguranca e sincronizacao no Android
 on:
   push:
     paths:
+      - "app/**"
+      - "scripts/**"
+      - "gradle/**"
+      - "*.gradle.kts"
       - ".github/workflows/testar-criptografia-android.yml"
-      - "app/src/androidTest/**"
-      - "app/src/main/java/br/com/psicoagenda/security/**"
-      - "app/src/main/java/br/com/psicoagenda/notify/**"
-      - "app/src/main/java/br/com/psicoagenda/data/**"
-      - "app/src/main/java/br/com/psicoagenda/backup/**"
-      - "app/build.gradle.kts"
-      - "build.gradle.kts"
   workflow_dispatch:
 
 concurrency:
@@ -97,7 +94,8 @@ jobs:
               for case in root.iter("testcase"):
                   cases.append(case.get("name", ""))
 
-          required = {"encryptedRoomDatabaseSurvivesLockAndReopen",
+          required = {"agendaRecurrenceRescheduleAndPaymentsPreserveHistory",
+                      "encryptedRoomDatabaseSurvivesLockAndReopen",
                       "screenIsProtectedAgainstScreenshots",
                       "portableBackupRestoresUnderDifferentSqlCipherKey",
                       "conflictingRemoteAppointmentsNeverPartiallyModifyDatabase",
@@ -123,3 +121,4 @@ jobs:
             psicoagenda-cripto-emulador.log
           if-no-files-found: warn
           retention-days: 14
+

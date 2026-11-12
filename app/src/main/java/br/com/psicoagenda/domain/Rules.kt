@@ -37,11 +37,15 @@ object SchedulingRules {
     fun availableTimes(day: LocalDate, workStart: LocalTime, workEnd: LocalTime,
                        busy: List<Slot>, limit: Int = 10, durationMinutes: Int = 50): List<LocalTime> {
         val result = mutableListOf<LocalTime>()
-        var start = workStart
-        while (start.plusMinutes(durationMinutes.toLong()) <= workEnd && result.size < limit) {
+        require(limit >= 0) { "Limite inválido." }
+        require(durationMinutes in 10..240) { "Duração inválida." }
+        var minute = workStart.hour * 60 + workStart.minute
+        val endMinute = workEnd.hour * 60 + workEnd.minute
+        while (minute + durationMinutes <= endMinute && result.size < limit) {
+            val start = LocalTime.of(minute / 60, minute % 60)
             val candidate = Slot(day, start, durationMinutes)
             if (busy.none { overlaps(candidate, it) }) result.add(start)
-            start = start.plusMinutes(30)
+            minute += 30
         }
         return result
     }
@@ -67,3 +71,4 @@ object MoneyRules {
         java.text.NumberFormat.getCurrencyInstance(java.util.Locale.forLanguageTag("pt-BR"))
             .format(BigDecimal.valueOf(cents, 2))
 }
+
