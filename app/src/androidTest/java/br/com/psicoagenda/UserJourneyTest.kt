@@ -67,7 +67,15 @@ class UserJourneyTest {
 
         tap("Mais")
         ui.onNodeWithText("Configurações e backup", substring = true).performScrollTo().performClick()
-        ui.onNodeWithText("🔒 Bloquear aplicativo agora").performScrollTo().performClick()
+        waitFor("Configurações")
+        val lockButton = hasText("Bloquear aplicativo agora", substring = true) and hasClickAction()
+        try {
+            ui.waitUntil(timeoutMillis = 15000) { ui.onAllNodes(lockButton).fetchSemanticsNodes().isNotEmpty() }
+        } catch (error: Throwable) {
+            ui.onRoot(useUnmergedTree = true).printToLog("PsicoAgenda-CI")
+            throw error
+        }
+        ui.onNode(lockButton).performScrollTo().performClick()
         unlock()
         tap("Pacientes")
         waitFor("Paciente Após Reabertura")
