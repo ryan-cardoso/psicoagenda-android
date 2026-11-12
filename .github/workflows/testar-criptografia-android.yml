@@ -92,10 +92,12 @@ jobs:
               for case in root.iter("testcase"):
                   cases.append(case.get("name", ""))
 
-          target = "encryptedRoomDatabaseSurvivesLockAndReopen"
+          required = {"encryptedRoomDatabaseSurvivesLockAndReopen",
+                      "screenIsProtectedAgainstScreenshots"}
           print("Arquivos XML:", len(files), "Testes:", cases, "Falhas:", failures, "Ignorados:", skipped)
-          if not any(target in name for name in cases):
-              raise SystemExit("ERRO: teste real de criptografia nao foi executado.")
+          missing = sorted(required - set(cases))
+          if missing:
+              raise SystemExit("ERRO: testes de seguranca nao executados: " + ", ".join(missing))
           if failures or skipped:
               raise SystemExit("ERRO: testes falharam ou foram ignorados. Nao aprovar criptografia.")
           print("Teste de criptografia Android executado e concluido sem falhas.")
