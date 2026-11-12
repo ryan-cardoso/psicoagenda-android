@@ -1,14 +1,15 @@
-# Resultado confirmado — PsicoAgenda 0.14
+# Resultado confirmado — PsicoAgenda 0.15 RC1
 
-Código: `e9f8d625f12625802e44d647c603f7220fa992e5`.
+Código Android validado: `bf5648ccf6f537093ef01f6414c81ffa26905ed5`.
 
-- Compilação, testes JVM, lint e APK debug: sucesso.
-- Inspeção do APK: sem INTERNET, backup Android desativado, HTTP claro desativado.
-- Emulador Android 35: 7 testes, 0 falhas, 0 ignorados.
-- Assinatura release e testes físicos: pendentes; nenhuma instalação nesta revisão.
+- Compilação debug/release, testes JVM e lint: sucesso.
+- Emulador: 8 testes no layout compacto e 1 jornada repetida no tablet; 9 execuções, 0 falhas e 0 ignorados.
+- APK de distribuição assinado com chave permanente, sem depuração, sem INTERNET, backup Android desativado e HTTP claro desativado.
+- Assinatura e alinhamento do APK conferidos após assinatura.
+- Testes nos aparelhos físicos da usuária: pendentes; conferir com dados fictícios antes de uso real.
 
-Compilação: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43208342475
+Compilação: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43223979087
 
-Android: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43208342299
+Android: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43223979359
 
-Detalhes e limites: [REVISAO_V014.md](REVISAO_V014.md).
+Relatório: [DISTRIBUICAO_V015.md](DISTRIBUICAO_V015.md).

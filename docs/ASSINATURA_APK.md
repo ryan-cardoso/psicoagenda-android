@@ -1,6 +1,6 @@
 # Identidade permanente do PsicoAgenda
 
-O APK de distribuição será assinado fora do GitHub. A chave privada não pertence ao repositório, a logs ou a artefatos do CI. Sua reserva privada foi preservada para o proprietário.
+O APK de distribuição foi assinado fora do GitHub, e sua assinatura foi verificada. A chave privada não pertence ao repositório, a logs ou a artefatos do CI. Sua reserva privada foi preservada para o proprietário.
 
 - Application ID: `br.com.psicoagenda.app`.
 - Keystore: PKCS12, alias `psicoagenda-release`.

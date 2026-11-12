@@ -1,0 +1,28 @@
+{
+  "apk": "PsicoAgenda_v0.15_ASSINADO.apk",
+  "size_bytes": 22132291,
+  "sha256": "bc6c88256525c0bdcd3baac3e16d1c0e028e6be7988be9714679fedc491727e1",
+  "certificate_sha256": "2FA34431BF546D889D7E10DDEC709523A1E8932DAE0F99302AA0F2FFBD8835C7",
+  "application_id": "br.com.psicoagenda.app",
+  "version_code": 11,
+  "version_name": "0.15.0-rc1",
+  "min_sdk": 26,
+  "target_sdk": 35,
+  "debuggable": false,
+  "internet_permission": false,
+  "android_cloud_backup_enabled": false,
+  "cleartext_http_enabled": false,
+  "native_64bit_libraries_aligned_16k": [
+    "lib/arm64-v8a/libandroidx.graphics.path.so",
+    "lib/arm64-v8a/libsqlcipher.so",
+    "lib/x86_64/libandroidx.graphics.path.so",
+    "lib/x86_64/libsqlcipher.so"
+  ],
+  "validated_source_commit": "bf5648ccf6f537093ef01f6414c81ffa26905ed5",
+  "build_run": "https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43223979087",
+  "android_test_run": "https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43223979359",
+  "android_executions_passed": 9,
+  "android_failures": 0,
+  "android_skipped": 0,
+  "physical_device_tests": "pending"
+}

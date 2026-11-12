@@ -30,7 +30,7 @@ chmod u+x "$artifact_directory/zipalign" "$artifact_directory/aapt"
 "$artifact_directory/zipalign" -c -P 16 -v 4 "$artifact_directory/app-release-unsigned.apk"
 java -jar "$artifact_directory/apksigner.jar" sign \
   --ks "$keystore_path" --ks-key-alias psicoagenda-release \
-  --ks-pass "file:$password_path" --key-pass "file:$password_path" \
+  --ks-pass "file:$password_path" \
   --v4-signing-enabled false --out "$output_apk" "$artifact_directory/app-release-unsigned.apk"
 java -jar "$artifact_directory/apksigner.jar" verify --verbose --print-certs "$output_apk"
 "$artifact_directory/zipalign" -c -P 16 -v 4 "$output_apk"

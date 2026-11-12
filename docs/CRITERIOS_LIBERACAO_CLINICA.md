@@ -18,6 +18,15 @@ O aplicativo armazena dados de saúde sensíveis. Uma compilação verde ou crip
 - [x] Simulação de configuração biométrica inválida com desbloqueio posterior pela senha principal e bloqueio ao iniciar nova Activity, no Android emulado. Execução: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43202280759
 - [ ] Testes completos de biometria forte em Android físico.
 
+## Distribuição 0.15 RC1
+
+- [x] APK release assinado com chave permanente preservada para o proprietário.
+- [x] Assinaturas v2/v3, certificado público, manifesto efetivo e alinhamento de 16 KB conferidos no APK entregue.
+- [x] Jornada real de interface em layouts emulados de celular/tablet: criação de cofre, navegação e novas gravações após recriação e bloqueio manual.
+- [x] 9 execuções instrumentadas aprovadas, 0 falhas e 0 ignorados; testes JVM e lint debug/release aprovados.
+
+Evidências e limites: [DISTRIBUICAO_V015.md](DISTRIBUICAO_V015.md). A assinatura e os testes emulados não encerram os itens físicos abaixo.
+
 ## Revisão funcional 0.14
 
 - [x] Teste transacional de recorrência com conflito, remarcação, pagamento parcial e histórico de paciente arquivado, incluindo preservação de evolução e documento.
