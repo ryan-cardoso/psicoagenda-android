@@ -283,57 +283,76 @@ class NearbySyncManager(private val context: Context) {
         }
     }
 
-    private fun processIfReady(id: Long) {
-        if (id !in completedFiles) return
+    private fun processIfReady(id: Long, endpointId: String) {
+        if (!sessionGate.allows(endpointId) || id !in completedFiles) return
         val payload = incomingFiles.remove(id) ?: return
         val meta = metadata.remove(id) ?: run { incomingFiles[id] = payload; return }
         completedFiles.remove(id)
+        val generation = sessionGate.epoch
         scope.launch {
             try {
+                if (!sessionGate.allows(endpointId, generation)) return@launch
                 status = "Conferindo integridade e lendo dados recebidos..."
-                require((payload.asFile()?.size ?: Long.MAX_VALUE) <= 40L * 1024 * 1024) { "Arquivo muito grande." }
+                require((payload.asFile()?.size ?: Long.MAX_VALUE) <=
+                    SyncTransportLimits.MAX_TRANSFER_BYTES.toLong()) { "Arquivo muito grande." }
                 val sealed = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(payload.asFile()?.asUri() ?: error("Arquivo não encontrado"))
-                        ?.use { input ->
-                            val buffer = ByteArray(8192)
-                            val out = ByteArrayOutputStream()
-                            while (true) {
-                                val count = input.read(buffer)
-                                if (count == -1) break
-                                require(out.size() + count <= 40 * 1024 * 1024) { "Arquivo de transferência excede limite." }
-                                out.write(buffer, 0, count)
+                    context.contentResolver.openInputStream(
+                        payload.asFile()?.asUri() ?: error("Arquivo não encontrado")
+                    )?.use { input ->
+                        val buffer = ByteArray(8192)
+                        val out = ByteArrayOutputStream()
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count == -1) break
+                            require(out.size() + count <= SyncTransportLimits.MAX_TRANSFER_BYTES) {
+                                "Arquivo de transferência excede limite."
                             }
-                            out.toByteArray()
-                        } ?: error("Arquivo não acessível")
+                            out.write(buffer, 0, count)
+                        }
+                        out.toByteArray()
+                    } ?: error("Arquivo não acessível")
                 }
-                require(sha256(sealed) == meta.getString("sha256")) { "Transferência corrompida." }
+                require(sessionGate.allows(endpointId, generation)) { "Sessão encerrada." }
+                require(sha256(sealed) == meta.getString("sha256")) {
+                    "Transferência corrompida."
+                }
                 val key = Base64.decode(meta.getString("key"), Base64.NO_WRAP)
-                require(key.size == 32 && sealed.size > 28) { "Chave ou arquivo inválidos." }
-                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-                cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"),
-                    GCMParameterSpec(128, sealed.copyOfRange(0, 12)))
-                val compressed = cipher.doFinal(sealed.copyOfRange(12, sealed.size))
-                key.fill(0)
+                val compressed = try {
+                    require(key.size == 32 && sealed.size > 28) { "Chave ou arquivo inválidos." }
+                    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                    cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"),
+                        GCMParameterSpec(128, sealed.copyOfRange(0, 12)))
+                    cipher.doFinal(sealed.copyOfRange(12, sealed.size))
+                } finally { key.fill(0); sealed.fill(0) }
                 val json = withContext(Dispatchers.Default) {
-                    try { BoundedGzip.decompress(compressed, 40 * 1024 * 1024, 40 * 1024 * 1024) }
-                    finally { compressed.fill(0) }
+                    try {
+                        BoundedGzip.decompress(compressed,
+                            SyncTransportLimits.MAX_TRANSFER_BYTES, SyncTransportLimits.MAX_TRANSFER_BYTES)
+                    } finally { compressed.fill(0) }
                 }
                 val from = meta.getString("deviceId")
                 require(from.isNotBlank() && from.length <= 128 && from != deviceId) {
-                    "Identificação do dispositivo remetente inválida."
+                    "Identificação do aparelho remetente inválida."
                 }
                 val decoded = try {
                     Gson().fromJson(String(json, Charsets.UTF_8), Snapshot::class.java)
                         ?: error("Mensagem sem conteúdo.")
                 } finally { json.fill(0) }
-                BackupManager.validate(decoded) // Rejeita relações e datas inválidas antes de exibir na interface.
-                incoming = Incoming(from, decoded)
+                BackupManager.validate(decoded)
+                // O processamento pode levar segundos: uma desconexão invalida este resultado.
+                if (!sessionGate.allows(endpointId, generation)) return@launch
+                incoming = Incoming(from, decoded, endpointId, generation)
                 status = "Transferência recebida. Compare as alterações antes de aplicar."
             } catch (e: Exception) {
-                status = "Transferência descartada: ${e.message}. Os dados atuais não mudaram."
+                if (sessionGate.allows(endpointId, generation)) {
+                    status = "Transferência descartada: ${e.message}. Os dados atuais não mudaram."
+                }
             } finally {
-                try { context.contentResolver.delete(payload.asFile()?.asUri() ?: return@launch, null, null) }
-                catch (_: Exception) { }
+                val uri = payload.asFile()?.asUri()
+                if (uri != null) {
+                    try { context.contentResolver.delete(uri, null, null) }
+                    catch (_: Exception) { }
+                }
                 payload.close()
             }
         }
@@ -342,8 +361,16 @@ class NearbySyncManager(private val context: Context) {
     fun discardIncoming() { incoming = null; status = "Transferência descartada sem alterar os dados." }
     fun applyIncoming(db: AppDatabase, resolutions: Map<String, String>, onComplete: (String) -> Unit) {
         val received = incoming ?: return
+        if (!sessionGate.allows(received.endpointId, received.sessionEpoch)) {
+            discardIncoming()
+            onComplete("A sessão foi encerrada. Pareie os aparelhos e transfira novamente.")
+            return
+        }
         scope.launch {
             try {
+                require(sessionGate.allows(received.endpointId, received.sessionEpoch)) {
+                    "Sessão encerrada antes de aplicar os dados."
+                }
                 // Estado local, conflitos, restauração, auditoria e linha-base na MESMA transação.
                 // Se o usuário editar algo enquanto revê a transferência, o conflito é recalculado.
                 val result = BackupManager.mergeFromPeer(db, received.snapshot, received.fromId,
