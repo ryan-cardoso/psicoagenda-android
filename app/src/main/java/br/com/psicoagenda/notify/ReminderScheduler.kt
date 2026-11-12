@@ -145,15 +145,18 @@ object ReminderScheduler {
             description = "Lembretes discretos sem identificação de pacientes"
             lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
         })
-        val notification = NotificationCompat.Builder(context, CHANNEL)
+        NotificationManagerCompat.from(context).notify(id, buildPrivateNotification(context))
+    }
+
+    /** Sem nomes, IDs, datas, valores ou informações clínicas no aviso do Android. */
+    internal fun buildPrivateNotification(context: Context): android.app.Notification =
+        NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("PsicoAgenda")
             .setContentText("Você tem um compromisso agendado em breve.")
             .setVisibility(NotificationCompat.VISIBILITY_SECRET)
             .setAutoCancel(true)
             .build()
-        NotificationManagerCompat.from(context).notify(id, notification)
-    }
 }
 
 class ReminderReceiver : BroadcastReceiver() {
