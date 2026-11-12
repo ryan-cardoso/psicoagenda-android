@@ -93,13 +93,18 @@ object ReminderScheduler {
         preferences.edit().putString("scheduled", saved.toString()).apply()
     }
 
-    fun rescheduleAfterBoot(context: Context) {
-        // BootReceiver não abre o SQLCipher: usa somente o plano discreto cifrado no Keystore.
-        try {
+    /**
+     * Reativa alarmes do plano CIFRADO, sem abrir o banco clínico.
+     * O retorno informa quantos alarmes futuros foram realmente enviados ao AlarmManager.
+     * Se o Keystore não puder abrir o plano, retorna zero sem liberar o cofre.
+     */
+    fun rescheduleAfterBoot(context: Context): Int {
+        return try {
             val entries = readForBoot(context)
             val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
             val now = System.currentTimeMillis()
             val used = HashSet<Int>()
+            var scheduledCount = 0
             for (i in 0 until minOf(entries.length(), MAX_ENTRIES)) {
                 val e = entries.optJSONObject(i) ?: continue
                 val code = e.optInt("code")
@@ -108,11 +113,16 @@ object ReminderScheduler {
                 val at = if (e.has("slot")) {
                     ReminderTime.alarmEpochMillis(e.getString("slot"), e.optInt("lead", 30), ZoneId.systemDefault())
                 } else e.optLong("at")
-                if (at > now) manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending(context, code))
+                if (at > now) {
+                    manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending(context, code))
+                    scheduledCount++
+                }
             }
+            scheduledCount
         } catch (_: Exception) {
-            // Falha fechada: jamais expor datas ou desbloquear o banco no boot.
-            // O plano é refeito quando o app for aberto e o cofre desbloqueado.
+            // Falha fechada: nunca expor dados ou abrir o SQLCipher no boot.
+            // O plano será recalculado ao abrir o aplicativo e desbloquear o cofre.
+            0
         }
     }
 
