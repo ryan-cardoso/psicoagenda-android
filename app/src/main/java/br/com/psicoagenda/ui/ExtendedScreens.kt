@@ -498,6 +498,8 @@ fun AdvancedSettingsScreen(
         }
         Text("Cópias locais automáticas são feitas quando o app está aberto e desbloqueado. Não sobrevivem à perda ou desinstalação do aparelho.",
             style = MaterialTheme.typography.bodySmall)
+        Text("Para trocar de tablet ou celular: primeiro exporte um arquivo .psa e guarde a senha do BACKUP separadamente. No novo Android, crie um cofre com senha própria, abra Configurações e importe o .psa. Confira os dados antes de apagar o aparelho antigo. A senha do aplicativo antigo não substitui a senha do backup.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         var confirmLocal by remember { mutableStateOf(false) }
         OutlinedButton(onClick = { confirmLocal = true }) { Text("Restaurar última cópia local válida") }
         if (confirmLocal) AlertDialog(onDismissRequest = { confirmLocal = false }, title = { Text("Substituir dados atuais?") },
