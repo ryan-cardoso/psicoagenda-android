@@ -22,6 +22,21 @@ class UserJourneyTest {
             ui.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty()
         }
     }
+    private fun createPatient(name: String) {
+        ui.onNode(hasText("Novo", substring = true) and hasClickAction()).performClick()
+        ui.onNode(hasText("Nome completo") and hasSetTextAction()).performTextInput(name)
+        closeSoftKeyboard()
+        tap("Salvar")
+        waitFor(name)
+        ui.onNodeWithText(name).assertIsDisplayed()
+    }
+    private fun unlock() {
+        waitFor("Desbloquear dados locais")
+        ui.onNode(hasText("Senha") and hasSetTextAction()).performTextInput(password)
+        closeSoftKeyboard()
+        tap("Desbloquear")
+        waitFor("Pacientes")
+    }
     @Test fun userCanCreateVaultNavigateAndRecoverSession() {
         ui.onNode(hasText("Nova senha") and hasSetTextAction()).performTextInput(password)
         ui.onNode(hasText("Confirmar senha") and hasSetTextAction()).performTextInput(password)
@@ -30,12 +45,7 @@ class UserJourneyTest {
         waitFor("Olá!")
 
         tap("Pacientes")
-        ui.onNode(hasText("Novo", substring = true) and hasClickAction()).performClick()
-        ui.onNode(hasText("Nome completo") and hasSetTextAction()).performTextInput("Paciente Interface")
-        closeSoftKeyboard()
-        tap("Salvar")
-        waitFor("Paciente Interface")
-        ui.onNodeWithText("Paciente Interface").assertIsDisplayed()
+        createPatient("Paciente Interface")
         tap("Agenda")
         tap("Mês")
         ui.onNode(hasText("Mês") and hasClickAction()).assertIsSelected()
@@ -49,13 +59,19 @@ class UserJourneyTest {
 
         // Recriar Activity exige autenticar novamente, preservando os registros.
         ui.activityRule.scenario.recreate()
-        waitFor("Desbloquear dados locais")
-        ui.onNode(hasText("Senha") and hasSetTextAction()).performTextInput(password)
-        closeSoftKeyboard()
-        tap("Desbloquear")
-        waitFor("Pacientes")
+        unlock()
         tap("Pacientes")
         waitFor("Paciente Interface")
+        createPatient("Paciente Após Reabertura")
+        ui.onNodeWithText("Paciente Interface").assertIsDisplayed()
+
+        tap("Mais")
+        ui.onNodeWithText("Configurações e backup", substring = true).performScrollTo().performClick()
+        ui.onNodeWithText("🔒 Bloquear aplicativo agora").performScrollTo().performClick()
+        unlock()
+        tap("Pacientes")
+        waitFor("Paciente Após Reabertura")
+        createPatient("Paciente Após Bloqueio")
         ui.onNodeWithText("Paciente Interface").assertIsDisplayed()
     }
 }

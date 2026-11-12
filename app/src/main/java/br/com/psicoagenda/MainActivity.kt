@@ -58,6 +58,9 @@ class MainActivity : FragmentActivity() {
         // Rotação, recriação de tela e retorno por navegação devem exigir
         // um novo desbloqueio, mesmo se a chave ainda estiver na memória.
         if (SecureVault.isOpen()) {
+            // recreate() preserva ViewModels. Cancelar observações e descartar
+            // repositórios da sessão ANTES de fechar o banco que eles acessam.
+            viewModelStore.clear()
             Appearance.lockImages()
             AppDatabase.lockAndClose()
         }
@@ -211,10 +214,11 @@ class MainActivity : FragmentActivity() {
 
     private fun lockNow() {
         idleHandler.removeCallbacks(idleLock)
+        viewModelStore.clear()
         Appearance.lockImages()
         AppDatabase.lockAndClose()
         authenticated = false
-        recreate() // Descarta ViewModels que acessavam o banco já fechado.
+        recreate() // Os ViewModels da sessão já foram descartados explicitamente.
     }
 
     override fun onStop() {
@@ -235,3 +239,4 @@ class MainActivity : FragmentActivity() {
         super.onDestroy()
     }
 }
+
