@@ -14,7 +14,7 @@
 - Compilação e testes unitários: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43202280849
 - Teste Android instrumental: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43202280759
 
-**Não declarar esses testes aprovados até verificar as etapas finais e seus relatórios no GitHub.**
+**Resultado confirmado em 12/11/2026:** compilação aprovada e **6 testes Android instrumentados executados, 0 falhas, 0 ignorados**. O cenário de senha após biometria inválida e fechamento da chave ao criar nova Activity integra o teste `encryptedRoomDatabaseSurvivesLockAndReopen`. Isso é uma simulação no emulador, não um teste físico de impressão digital.
 
 ## Limites dos testes
 
