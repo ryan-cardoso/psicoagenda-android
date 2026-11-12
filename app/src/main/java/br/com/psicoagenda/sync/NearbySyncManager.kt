@@ -57,11 +57,28 @@ class NearbySyncManager(private val context: Context) {
     var incoming by mutableStateOf<Incoming?>(null)
         private set
 
-    data class Incoming(val fromId: String, val snapshot: Snapshot)
+    data class Incoming(
+        val fromId: String, val snapshot: Snapshot,
+        val endpointId: String, val sessionEpoch: Long
+    )
+    private val sessionGate = SyncSessionGate()
+    private var approvedEndpoint: String? = null
+
     private val incomingFiles = mutableMapOf<Long, Payload>()
     private val metadata = mutableMapOf<Long, JSONObject>()
     private val completedFiles = mutableSetOf<Long>()
     private val sentFiles = mutableMapOf<Long, File>()
+
+    /** Nunca conservar payloads, metadados ou pré-visualizações após trocar de par. */
+    private fun clearTransfers() {
+        incoming = null
+        incomingFiles.values.forEach { runCatching { it.close() } }
+        incomingFiles.clear()
+        metadata.clear()
+        completedFiles.clear()
+        sentFiles.values.forEach { it.delete() }
+        sentFiles.clear()
+    }
 
     private val discovery = object : EndpointDiscoveryCallback() {
         override fun onEndpointFound(endpointId: String, info: DiscoveredEndpointInfo) {
@@ -74,21 +91,45 @@ class NearbySyncManager(private val context: Context) {
     }
     private val lifecycle = object : ConnectionLifecycleCallback() {
         override fun onConnectionInitiated(endpointId: String, info: ConnectionInfo) {
+            // Um novo pareamento invalida todas as mensagens anteriores.
+            sessionGate.invalidate()
+            clearTransfers()
+            connectedId = null
+            approvedEndpoint = null
             pairingId = endpointId
             pairingDigits = info.authenticationDigits
             status = "Compare o código nos dois aparelhos e confirme nos dois."
         }
         override fun onConnectionResult(endpointId: String, result: ConnectionResolution) {
-            if (result.status.isSuccess) {
+            if (result.status.isSuccess && approvedEndpoint == endpointId) {
+                sessionGate.authenticated(endpointId)
                 connectedId = endpointId
                 pairingId = null
+                approvedEndpoint = null
                 client.stopAdvertising(); client.stopDiscovery()
                 status = "Conexão autenticada. Você pode transferir os dados."
-            } else status = "Conexão recusada ou não estabelecida."
+            } else {
+                if (result.status.isSuccess) client.disconnectFromEndpoint(endpointId)
+                if (pairingId == endpointId || approvedEndpoint == endpointId) {
+                    sessionGate.invalidate()
+                    clearTransfers()
+                    connectedId = null
+                    pairingId = null
+                    approvedEndpoint = null
+                    status = "Conexão recusada ou não estabelecida."
+                }
+            }
         }
         override fun onDisconnected(endpointId: String) {
-            connectedId = null
-            status = "Conexão encerrada."
+            if (sessionGate.allows(endpointId) || pairingId == endpointId ||
+                approvedEndpoint == endpointId) {
+                sessionGate.invalidate()
+                clearTransfers()
+                connectedId = null
+                pairingId = null
+                approvedEndpoint = null
+                status = "Conexão encerrada. Transferências incompletas foram descartadas."
+            }
         }
     }
     private val payloadCallback = object : PayloadCallback() {
@@ -140,9 +181,21 @@ class NearbySyncManager(private val context: Context) {
     }
     fun approveToken(accepted: Boolean) {
         val id = pairingId ?: return
-        if (accepted) client.acceptConnection(id, payloadCallback)
-            .addOnFailureListener { status = "Falha ao confirmar: ${it.message}" }
-        else client.rejectConnection(id)
+        if (accepted) {
+            approvedEndpoint = id
+            client.acceptConnection(id, payloadCallback)
+                .addOnFailureListener {
+                    approvedEndpoint = null
+                    sessionGate.invalidate()
+                    clearTransfers()
+                    status = "Falha ao confirmar: ${it.message}"
+                }
+        } else {
+            client.rejectConnection(id)
+            approvedEndpoint = null
+            sessionGate.invalidate()
+            clearTransfers()
+        }
         pairingId = null
     }
 
@@ -261,12 +314,12 @@ class NearbySyncManager(private val context: Context) {
     private fun sha256(input: ByteArray): String = MessageDigest.getInstance("SHA-256")
         .digest(input).joinToString("") { "%02x".format(it) }
     private fun closeSession() {
+        sessionGate.invalidate()
+        clearTransfers()
         client.stopAllEndpoints()
         client.stopDiscovery(); client.stopAdvertising()
         connectedId = null; pairingId = null; foundId = null
-        incomingFiles.values.forEach { it.close() }
-        incomingFiles.clear(); metadata.clear(); completedFiles.clear()
-        sentFiles.values.forEach { it.delete() }; sentFiles.clear()
+        approvedEndpoint = null
     }
     fun close() { closeSession(); scope.cancel() }
 }
