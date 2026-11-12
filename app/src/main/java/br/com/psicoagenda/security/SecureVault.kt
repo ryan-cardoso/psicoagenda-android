@@ -98,7 +98,9 @@ object SecureVault {
     fun openLocalBackup(encrypted: ByteArray): ByteArray {
         val keyBytes = sessionPassphrase() // exigido até para backups antigos
         try {
-            if (!encrypted.startsWith(LOCAL_BACKUP_V2)) {
+            val isNewFormat = encrypted.size >= LOCAL_BACKUP_V2.size &&
+                LOCAL_BACKUP_V2.indices.all { encrypted[it] == LOCAL_BACKUP_V2[it] }
+            if (!isNewFormat) {
                 return unseal(deviceKey(), encrypted) // cópia local anterior (somente testes)
             }
             val deviceCiphertext = encrypted.copyOfRange(LOCAL_BACKUP_V2.size, encrypted.size)
