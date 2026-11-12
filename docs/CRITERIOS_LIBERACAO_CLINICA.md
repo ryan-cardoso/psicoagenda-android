@@ -12,6 +12,7 @@ O aplicativo armazena dados de saúde sensíveis. Uma compilação verde ou crip
 - [x] Cópia local requer cofre aberto e Android Keystore.
 - [x] Bloqueio após cinco minutos utiliza contador monotônico (regras testadas).
 - [x] Recuperação do backup .psa em **banco SQLCipher com outra chave** no emulador Android, sem aceitar senha incorreta nem alterar o banco antes da restauração. Execução: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43190351097
+- [x] Tratamento de sessão antiga e metadados de transferência testado no JVM; rollback de conflito entre consultas confirmado em banco Room/SQLCipher de emulador Android, sem gravação parcial. Execução: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43195577340
 - [ ] Testes completos de biometria forte em Android físico.
 
 ## Testes obrigatórios nos dois aparelhos Android (dados fictícios)
