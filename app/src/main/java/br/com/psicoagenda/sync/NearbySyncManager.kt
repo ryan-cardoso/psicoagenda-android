@@ -134,29 +134,76 @@ class NearbySyncManager(private val context: Context) {
     }
     private val payloadCallback = object : PayloadCallback() {
         override fun onPayloadReceived(endpointId: String, payload: Payload) {
+            if (!sessionGate.allows(endpointId)) {
+                if (payload.type == Payload.Type.FILE) payload.close()
+                return // não aceitar dados de aparelho desconectado ou ainda não autenticado
+            }
             try {
                 when (payload.type) {
                     Payload.Type.BYTES -> {
-                        val data = JSONObject(String(payload.asBytes() ?: return, Charsets.UTF_8))
-                        if (data.optString("type") == "snapshot-key") {
-                            metadata[data.getLong("payloadId")] = data
-                            processIfReady(data.getLong("payloadId"))
+                        val bytes = payload.asBytes() ?: error("Metadados ausentes.")
+                        require(bytes.size <= SyncTransportLimits.MAX_HEADER_BYTES) {
+                            "Cabeçalho de transferência excessivo."
                         }
+                        val data = JSONObject(String(bytes, Charsets.UTF_8))
+                        if (data.optString("type") != "snapshot-key") return
+                        val id = data.getLong("payloadId")
+                        val key = Base64.decode(data.getString("key"), Base64.NO_WRAP)
+                        try {
+                            require(SyncTransportLimits.validHeader(
+                                data.getString("deviceId"), deviceId, key, data.getString("sha256")
+                            )) { "Metadados de transferência inválidos." }
+                        } finally { key.fill(0) }
+                        require(!metadata.containsKey(id)) { "Cabeçalho duplicado." }
+                        require(metadata.size < SyncTransportLimits.MAX_PENDING_TRANSFERS) {
+                            "Muitos arquivos pendentes."
+                        }
+                        metadata[id] = data
+                        processIfReady(id, endpointId)
                     }
-                    Payload.Type.FILE -> incomingFiles[payload.id] = payload
+                    Payload.Type.FILE -> {
+                        require(!incomingFiles.containsKey(payload.id)) { "Arquivo duplicado." }
+                        require(incomingFiles.size < SyncTransportLimits.MAX_PENDING_TRANSFERS) {
+                            "Muitos arquivos recebidos."
+                        }
+                        incomingFiles[payload.id] = payload
+                        processIfReady(payload.id, endpointId)
+                    }
                 }
-            } catch (e: Exception) { status = "Dados de conexão inválidos: ${e.message}" }
+            } catch (_: Exception) {
+                if (payload.type == Payload.Type.FILE &&
+                    incomingFiles[payload.id] !== payload) payload.close()
+                status = "Transferência recusada: mensagem inesperada ou excessiva."
+            }
         }
+
         override fun onPayloadTransferUpdate(endpointId: String, update: PayloadTransferUpdate) {
+            if (!sessionGate.allows(endpointId)) return
+            // Atualização de transferência de SAÍDA: não criar entrada de recebimento falsa.
+            val outgoing = sentFiles[update.payloadId]
+            if (outgoing != null) {
+                if (update.status == PayloadTransferUpdate.Status.SUCCESS ||
+                    update.status == PayloadTransferUpdate.Status.FAILURE ||
+                    update.status == PayloadTransferUpdate.Status.CANCELED) {
+                    sentFiles.remove(update.payloadId)?.delete()
+                    if (update.status != PayloadTransferUpdate.Status.SUCCESS) {
+                        status = "Envio interrompido. O banco local não foi alterado."
+                    }
+                }
+                return
+            }
             if (update.status == PayloadTransferUpdate.Status.SUCCESS) {
-                sentFiles.remove(update.payloadId)?.delete()
-                completedFiles.add(update.payloadId)
-                processIfReady(update.payloadId)
+                // BYTES têm seu próprio ID; apenas um FILE recebido pode ser processado.
+                if (incomingFiles.containsKey(update.payloadId)) {
+                    completedFiles.add(update.payloadId)
+                    processIfReady(update.payloadId, endpointId)
+                }
             } else if (update.status == PayloadTransferUpdate.Status.FAILURE ||
                 update.status == PayloadTransferUpdate.Status.CANCELED) {
                 incomingFiles.remove(update.payloadId)?.close()
-                sentFiles.remove(update.payloadId)?.delete()
-                status = "Transferência falhou ou foi cancelada. Os dados locais não foram modificados."
+                metadata.remove(update.payloadId)
+                completedFiles.remove(update.payloadId)
+                status = "Transferência interrompida. Os dados locais não foram modificados."
             }
         }
     }
