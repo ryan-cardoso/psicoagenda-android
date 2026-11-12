@@ -97,7 +97,8 @@ jobs:
                   cases.append(case.get("name", ""))
 
           required = {"encryptedRoomDatabaseSurvivesLockAndReopen",
-                      "screenIsProtectedAgainstScreenshots"}
+                      "screenIsProtectedAgainstScreenshots",
+                      "portableBackupRestoresUnderDifferentSqlCipherKey"}
           print("Arquivos XML:", len(files), "Testes:", cases, "Falhas:", failures, "Ignorados:", skipped)
           missing = sorted(required - set(cases))
           if missing:
