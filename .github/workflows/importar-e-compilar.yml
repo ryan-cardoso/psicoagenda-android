@@ -12,6 +12,10 @@ on:
       - ".github/workflows/importar-e-compilar.yml"
   workflow_dispatch:
 
+concurrency:
+  group: psicoagenda-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
@@ -162,10 +166,14 @@ jobs:
             fi
             echo '```'
           } > docs/RESULTADO_COMPILACAO.md
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f docs/RESULTADO_COMPILACAO.md
-          if ! git diff --cached --quiet; then
-            git commit -m "Registrar resultado da compilacao PsicoAgenda"
-            git push origin HEAD:main
-          fi
+
+      - name: Disponibilizar diagnóstico sem alterar o repositório
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PsicoAgenda-Diagnostico
+          path: |
+            docs/RESULTADO_COMPILACAO.md
+            psicoagenda-build.log
+          retention-days: 14
+          if-no-files-found: warn
