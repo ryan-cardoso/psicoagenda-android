@@ -128,7 +128,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:lintDebug :app:assembleDebug 2>&1 | tee psicoagenda-build.log
+          gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:testReleaseUnitTest :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleRelease 2>&1 | tee psicoagenda-build.log
 
       - name: Conferir permissoes do APK
         run: python3 scripts/verificar-permissoes-apk.py app/build/outputs/apk/debug/app-debug.apk
@@ -140,6 +140,28 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
           if-no-files-found: error
+      - name: Conferir APK de distribuicao sem assinatura
+        run: python3 scripts/verificar-permissoes-apk.py app/build/outputs/apk/release/app-release-unsigned.apk --release
+
+      - name: Preparar ferramentas oficiais para assinatura privada
+        shell: bash
+        run: |
+          mkdir -p assinatura-publica
+          cp app/build/outputs/apk/release/app-release-unsigned.apk assinatura-publica/
+          cp "${ANDROID_HOME}/build-tools/36.0.0/lib/apksigner.jar" assinatura-publica/
+          cp "${ANDROID_HOME}/build-tools/36.0.0/zipalign" assinatura-publica/
+          cp "${ANDROID_HOME}/build-tools/36.0.0/aapt" assinatura-publica/
+          sha256sum assinatura-publica/* > assinatura-publica/SHA256SUMS.txt
+          printf '%s\n' "${GITHUB_SHA}" > assinatura-publica/CODIGO_VALIDADO.txt
+
+      - name: Disponibilizar release para assinatura privada
+        uses: actions/upload-artifact@v4
+        with:
+          name: PsicoAgenda-RELEASE-PARA-ASSINAR
+          path: assinatura-publica/
+          retention-days: 14
+          if-no-files-found: error
+
       - name: Registrar resultado para diagnostico
         if: always()
         shell: bash

@@ -68,47 +68,11 @@ jobs:
           emulator-boot-timeout: 600
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -partition-size 1024
-          script: bash -o pipefail -c 'gradle --no-daemon --stacktrace :app:connectedDebugAndroidTest 2>&1 | tee psicoagenda-cripto-emulador.log'
+          script: bash scripts/testar-validacao-final-android.sh
 
       - name: Confirmar que o teste Android realmente executou e passou
         shell: bash
-        run: |
-          python3 - <<'PY'
-          import glob
-          from xml.etree import ElementTree as ET
-
-          files = glob.glob("app/build/outputs/androidTest-results/connected/**/*.xml", recursive=True)
-          cases = []
-          failures = 0
-          skipped = 0
-          for path in files:
-              try:
-                  tree = ET.parse(path)
-              except ET.ParseError:
-                  continue
-              root = tree.getroot()
-              suites = [root] if root.tag == "testsuite" else list(root.iter("testsuite"))
-              for suite in suites:
-                  failures += int(suite.get("failures", "0")) + int(suite.get("errors", "0"))
-                  skipped += int(suite.get("skipped", "0"))
-              for case in root.iter("testcase"):
-                  cases.append(case.get("name", ""))
-
-          required = {"agendaRecurrenceRescheduleAndPaymentsPreserveHistory",
-                      "encryptedRoomDatabaseSurvivesLockAndReopen",
-                      "screenIsProtectedAgainstScreenshots",
-                      "portableBackupRestoresUnderDifferentSqlCipherKey",
-                      "conflictingRemoteAppointmentsNeverPartiallyModifyDatabase",
-                      "encryptedRemindersRearmWithVaultLocked",
-                      "notificationContainsNoPatientIdentifiersAndIsSecretOnLockscreen"}
-          print("Arquivos XML:", len(files), "Testes:", cases, "Falhas:", failures, "Ignorados:", skipped)
-          missing = sorted(required - set(cases))
-          if missing:
-              raise SystemExit("ERRO: testes de seguranca nao executados: " + ", ".join(missing))
-          if failures or skipped:
-              raise SystemExit("ERRO: testes falharam ou foram ignorados. Nao aprovar criptografia.")
-          print("Teste de criptografia Android executado e concluido sem falhas.")
-          PY
+        run: python3 scripts/verificar-testes-android.py ci-resultados
 
       - name: Publicar resultado dos testes instrumentados
         if: always()
@@ -116,6 +80,7 @@ jobs:
         with:
           name: PsicoAgenda-Resultados-Criptografia-Android
           path: |
+            ci-resultados/
             app/build/outputs/androidTest-results/connected/
             app/build/reports/androidTests/connected/
             psicoagenda-cripto-emulador.log
