@@ -18,11 +18,14 @@ if (root/'CODIGO_VALIDADO.txt').read_text().strip()!=sys.argv[2]:
  raise SystemExit('Artefato não corresponde ao código validado.')
 for line in (root/'SHA256SUMS.txt').read_text().splitlines():
  expected,name=line.split(maxsplit=1)
- path=root/Path(name.lstrip('*')).name
+ relative=Path(name.lstrip('*'))
+ if relative.is_absolute() or '..' in relative.parts: raise SystemExit('Caminho inválido no manifesto de integridade.')
+ path=root/relative
  if hashlib.sha256(path.read_bytes()).hexdigest()!=expected:
   raise SystemExit('Integridade recusada: '+path.name)
 print('Artefato íntegro e revisão de código conferida.')
 PY
+export LD_LIBRARY_PATH="$artifact_directory/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 chmod u+x "$artifact_directory/zipalign" "$artifact_directory/aapt"
 "$artifact_directory/zipalign" -c -P 16 -v 4 "$artifact_directory/app-release-unsigned.apk"
 java -jar "$artifact_directory/apksigner.jar" sign \

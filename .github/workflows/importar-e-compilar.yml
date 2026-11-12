@@ -153,8 +153,18 @@ jobs:
           cp "${ANDROID_HOME}/build-tools/36.0.0/lib/apksigner.jar" assinatura-publica/
           cp "${ANDROID_HOME}/build-tools/36.0.0/zipalign" assinatura-publica/
           cp "${ANDROID_HOME}/build-tools/36.0.0/aapt" assinatura-publica/
-          sha256sum assinatura-publica/* > assinatura-publica/SHA256SUMS.txt
+          if [ -d "${ANDROID_HOME}/build-tools/36.0.0/lib64" ]; then
+            cp -R "${ANDROID_HOME}/build-tools/36.0.0/lib64" assinatura-publica/
+          fi
           printf '%s\n' "${GITHUB_SHA}" > assinatura-publica/CODIGO_VALIDADO.txt
+          python3 - <<'PYHASH'
+          import hashlib
+          from pathlib import Path
+          root = Path('assinatura-publica')
+          lines = [hashlib.sha256(p.read_bytes()).hexdigest() + '  ' + p.relative_to(root).as_posix()
+                   for p in sorted(root.rglob('*')) if p.is_file() and p.name != 'SHA256SUMS.txt']
+          (root/'SHA256SUMS.txt').write_text('\n'.join(lines) + '\n')
+          PYHASH
 
       - name: Disponibilizar release para assinatura privada
         uses: actions/upload-artifact@v4
