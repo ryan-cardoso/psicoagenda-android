@@ -119,6 +119,14 @@ object SecureVault {
         }
     }
 
+    /**
+     * Apenas horários/códigos opacos de lembretes, SEM nome nem prontuário.
+     * O Android precisa ler este pequeno plano após reiniciar, sem pedir senha.
+     * Nunca usar essas funções para pacientes, prontuários, fotos ou backups.
+     */
+    fun sealBootReminderPlan(plain: ByteArray): ByteArray = seal(deviceKey(), plain)
+    fun openBootReminderPlan(encrypted: ByteArray): ByteArray = unseal(deviceKey(), encrypted)
+
     fun lock() {
         currentPassphrase?.fill(0)
         currentPassphrase = null
