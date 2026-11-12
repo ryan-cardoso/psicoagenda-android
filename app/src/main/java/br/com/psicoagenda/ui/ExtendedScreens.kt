@@ -70,7 +70,7 @@ fun ClinicalScreen(vm: MainViewModel) {
         Text("Prontuários", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text("Área clínica separada da agenda e do financeiro. Alterações geram histórico.",
             style = MaterialTheme.typography.bodySmall)
-        PatientSelector(patients.filter { !it.archived }, selected) { selected = it }
+        PatientSelector(patients, selected) { selected = it }
         if (p != null) {
             Button(onClick = { editor = null; editOpen = true }) { Text("＋ Nova evolução") }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -139,11 +139,11 @@ private fun PatientSelector(patients: List<PatientEntity>, selectedId: String?, 
     var expanded by remember { mutableStateOf(false) }
     Box {
         OutlinedButton(onClick = { expanded = true }) {
-            Text(patients.firstOrNull { it.id == selectedId }?.name ?: "Escolher paciente")
+            Text(patients.firstOrNull { it.id == selectedId }?.let { it.name + if (it.archived) " (arquivado)" else "" } ?: "Escolher paciente")
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             patients.forEach { item ->
-                DropdownMenuItem(text = { Text(item.name) }, onClick = { expanded = false; onSelect(item.id) })
+                DropdownMenuItem(text = { Text(item.name + if (item.archived) " (arquivado)" else "") }, onClick = { expanded = false; onSelect(item.id) })
             }
         }
     }
@@ -294,11 +294,11 @@ fun DocumentsScreen(vm: MainViewModel) {
             catch (e: Exception) { vm.reportMessage(e.message ?: "Erro ao exportar") }
         }
     }
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
         Text("Documentos", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text("Arquivos são armazenados dentro do banco cifrado. Limite: 5 MB por documento.",
             style = MaterialTheme.typography.bodySmall)
-        PatientSelector(patients.filter { !it.archived }, patientId) { patientId = it }
+        PatientSelector(patients, patientId) { patientId = it }
         Button(enabled = patientId != null, onClick = { picker.launch(arrayOf("application/pdf", "image/*", "text/plain")) }) {
             Text("＋ Anexar documento")
         }
@@ -606,3 +606,4 @@ fun AdvancedSettingsScreen(
             dismissButton = { TextButton(onClick = { pendingSnapshot = null }) { Text("Cancelar") } })
     }
 }
+
