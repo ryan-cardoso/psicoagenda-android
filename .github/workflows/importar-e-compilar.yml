@@ -128,7 +128,9 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:testReleaseUnitTest :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleRelease 2>&1 | tee psicoagenda-build.log
+          # Room exporta o esquema compartilhado; compilar variantes em sequência evita escrita concorrente.
+          gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:lintDebug :app:assembleDebug 2>&1 | tee psicoagenda-build.log
+          gradle --no-daemon --stacktrace :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease 2>&1 | tee -a psicoagenda-build.log
 
       - name: Conferir permissoes do APK
         run: python3 scripts/verificar-permissoes-apk.py app/build/outputs/apk/debug/app-debug.apk
