@@ -140,9 +140,10 @@ fun PatientDetailDialog(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     OutlinedButton(onClick = onEdit) { Text("Editar") }
-                    Button(onClick = onSchedule) { Text("Agendar") }
+                    if (!patient.archived) Button(onClick = onSchedule) { Text("Agendar") }
                 }
-                TextButton(onClick = { confirmArchive = true }) { Text("Arquivar paciente") }
+                if (!patient.archived) TextButton(onClick = { confirmArchive = true }) { Text("Arquivar paciente") }
+                else Text("Paciente arquivado · histórico preservado")
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Fechar") } }
@@ -330,11 +331,16 @@ fun RescheduleDialog(appt: AppointmentEntity, vm: MainViewModel, onDismiss: () -
             runCatching { Slot(date, LocalTime.parse(it.startTime), it.durationMinutes) }.getOrNull()
         }
     }
-    val proposals = remember(date, busy) {
-        SchedulingRules.availableTimes(date, LocalTime.of(8,0), LocalTime.of(19,0), busy,
-            limit = 8, durationMinutes = appt.durationMinutes).filter {
-                date != LocalDate.now() || it > LocalTime.now()
-            }
+    val context = LocalContext.current
+    val preferences = context.getSharedPreferences("psicoagenda_local_preferences", 0)
+    val workStart = LocalTime.parse(preferences.getString("work_start", "08:00") ?: "08:00")
+    val workEnd = LocalTime.parse(preferences.getString("work_end", "19:00") ?: "19:00")
+    val proposals = remember(date, busy, workStart, workEnd) {
+        SchedulingRules.availableTimes(date, workStart, workEnd, busy,
+            limit = 48, durationMinutes = appt.durationMinutes).filter {
+                (date != LocalDate.now() || it > LocalTime.now()) &&
+                    (date.toString() != appt.date || it != LocalTime.parse(appt.time))
+            }.take(8)
     }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Remarcar atendimento") },
         text = {
@@ -396,3 +402,4 @@ private fun EditAppointmentDialog(appt: AppointmentEntity, vm: MainViewModel, on
             duration.toIntOrNull() ?: 0, fee, future, onDismiss) }) { Text("Salvar alterações") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } })
 }
+

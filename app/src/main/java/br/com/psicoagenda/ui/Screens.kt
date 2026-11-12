@@ -475,12 +475,13 @@ private fun AgendaScreen(
 @Composable
 private fun PatientsScreen(patients: List<PatientEntity>, appts: List<AppointmentEntity>, vm: MainViewModel) {
     var query by rememberSaveable { mutableStateOf("") }
+    var showArchived by rememberSaveable { mutableStateOf(false) }
     var editorOpen by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<PatientEntity?>(null) }
     var details by remember { mutableStateOf<PatientEntity?>(null) }
     var newForPatient by remember { mutableStateOf<PatientEntity?>(null) }
     val found = patients.filter {
-        !it.archived && (it.name.contains(query, ignoreCase = true) || it.phone.contains(query))
+        it.archived == showArchived && (it.name.contains(query, ignoreCase = true) || it.phone.contains(query))
     }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         item {
@@ -493,6 +494,12 @@ private fun PatientsScreen(patients: List<PatientEntity>, appts: List<Appointmen
             }
         }
         item { OutlinedTextField(query, { query = it }, label = { Text("Buscar nome ou telefone") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !showArchived, onClick = { showArchived = false }, label = { Text("Ativos") })
+                FilterChip(selected = showArchived, onClick = { showArchived = true }, label = { Text("Arquivados") })
+            }
+        }
         if (found.isEmpty()) item { EmptyState("Nenhum paciente encontrado", "Cadastre um paciente fictício para começar.") }
         items(found, key = { it.id }) { patient ->
             Card(Modifier.fillMaxWidth().clickable { details = patient }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -541,7 +548,7 @@ private fun FinanceScreen(
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         item { ContentTitle("Financeiro", "Recebido pela data do pagamento; saldos pela data da consulta") }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf("DIA" to "Dia", "SEMANA" to "Semana", "MES" to "Mês", "ANO" to "Ano").forEach { (key, label) ->
                     FilterChip(selected = period == key, onClick = { period = key }, label = { Text(label) })
                 }
