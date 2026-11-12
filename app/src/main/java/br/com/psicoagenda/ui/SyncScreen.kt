@@ -28,6 +28,7 @@ fun SyncScreen(vm: MainViewModel) {
     val scope = rememberCoroutineScope()
     var upcomingAction by remember { mutableStateOf("DISCOVER") }
     var permissionHint by remember { mutableStateOf("") }
+    var preflightError by remember { mutableStateOf("") }
     var conflicts by remember { mutableIntStateOf(-1) }
     var additions by remember { mutableIntStateOf(0) }
     var conflictItems by remember { mutableStateOf<List<SyncConflict>>(emptyList()) }
@@ -66,12 +67,21 @@ fun SyncScreen(vm: MainViewModel) {
         conflictItems = emptyList()
         decisions.clear()
         confirmDecisions = ""
+        preflightError = ""
         val remote = controller.incoming ?: return@LaunchedEffect
         try {
             val db = AppDatabase.get(context)
             val local = BackupManager.capture(db)
             val baseline = db.dao().baselinesForPeer(remote.fromId)
             val merged = SyncMergeEngine.merge(local, remote.snapshot, baseline)
+            // Mesmo registros com IDs diferentes podem colidir no MESMO horário.
+            // Recusar a prévia antes de oferecer o botão de confirmação.
+            try {
+                BackupManager.validate(merged.merged)
+            } catch (e: Exception) {
+                preflightError = "Agenda ou dados incompatíveis: ${e.message}. " +
+                    "Não mescle: revise os horários e guarde backup dos dois aparelhos."
+            }
             conflicts = merged.conflicts.size
             conflictItems = merged.conflicts
             additions = merged.newRecords
@@ -111,6 +121,9 @@ fun SyncScreen(vm: MainViewModel) {
             Card { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text("Dados recebidos", style = MaterialTheme.typography.titleMedium)
                 Text("${remote.snapshot.patients.size} pacientes, ${remote.snapshot.appointments.size} sessões, ${remote.snapshot.notes.size} prontuários.")
+                if (preflightError.isNotBlank()) {
+                    Text(preflightError, color = MaterialTheme.colorScheme.error)
+                }
                 if (conflicts >= 0) {
                     Text("Novos registros possíveis: $additions · Conflitos: $conflicts")
                     if (conflicts > 0) {
@@ -150,7 +163,8 @@ fun SyncScreen(vm: MainViewModel) {
                     }
                 } else Text("Analisando alterações...")
                 val allDecided = conflictItems.all { decisions.containsKey("${it.type}|${it.id}") }
-                Button(enabled = conflicts == 0 || (conflicts > 0 && allDecided && confirmDecisions == "CONFIRMAR"),
+                Button(enabled = preflightError.isBlank() &&
+                        (conflicts == 0 || (conflicts > 0 && allDecided && confirmDecisions == "CONFIRMAR")),
                     onClick = { controller.applyIncoming(AppDatabase.get(context), decisions.toMap(), vm::reportMessage) }) {
                     Text(if (conflicts == 0) "Mesclar sem conflitos" else "Aplicar decisões confirmadas")
                 }
