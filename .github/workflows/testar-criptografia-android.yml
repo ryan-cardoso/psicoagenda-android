@@ -1,4 +1,4 @@
-name: PsicoAgenda - Teste real da criptografia no Android
+name: PsicoAgenda - Seguranca e sincronizacao no Android
 
 on:
   push:
@@ -98,7 +98,8 @@ jobs:
 
           required = {"encryptedRoomDatabaseSurvivesLockAndReopen",
                       "screenIsProtectedAgainstScreenshots",
-                      "portableBackupRestoresUnderDifferentSqlCipherKey"}
+                      "portableBackupRestoresUnderDifferentSqlCipherKey",
+                      "conflictingRemoteAppointmentsNeverPartiallyModifyDatabase"}
           print("Arquivos XML:", len(files), "Testes:", cases, "Falhas:", failures, "Ignorados:", skipped)
           missing = sorted(required - set(cases))
           if missing:
