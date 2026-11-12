@@ -54,6 +54,13 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Nunca herdar uma chave SQLCipher de outra instancia da Activity.
+        // Rotação, recriação de tela e retorno por navegação devem exigir
+        // um novo desbloqueio, mesmo se a chave ainda estiver na memória.
+        if (SecureVault.isOpen()) {
+            Appearance.lockImages()
+            AppDatabase.lockAndClose()
+        }
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         biometricsEnabled = BiometricVault.enabled(applicationContext)
         vaultConfigured = SecureVault.isConfigured(applicationContext)
