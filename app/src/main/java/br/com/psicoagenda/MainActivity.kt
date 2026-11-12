@@ -3,6 +3,7 @@ package br.com.psicoagenda
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -18,6 +19,7 @@ import br.com.psicoagenda.backup.AutoBackupManager
 import android.widget.Toast
 import br.com.psicoagenda.security.BiometricVault
 import br.com.psicoagenda.security.SecureVault
+import br.com.psicoagenda.security.LockPolicy
 import br.com.psicoagenda.ui.MainViewModel
 import br.com.psicoagenda.ui.Appearance
 import br.com.psicoagenda.ui.PsicoAgendaApp
@@ -29,9 +31,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : FragmentActivity() {
-    private var backgroundAt = 0L
+    private var backgroundAtElapsed = -1L
     private val idleHandler = Handler(Looper.getMainLooper())
-    private val idleTimeout = 5L * 60_000L
+    private val idleTimeout = LockPolicy.TIMEOUT_MS
     private var authenticated by mutableStateOf(false)
     private var vaultConfigured by mutableStateOf(false)
     private var biometricsEnabled by mutableStateOf(false)
@@ -210,15 +212,15 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         idleHandler.removeCallbacks(idleLock)
-        backgroundAt = System.currentTimeMillis()
+        backgroundAtElapsed = SystemClock.elapsedRealtime()
         super.onStop()
     }
     override fun onStart() {
         super.onStart()
-        if (backgroundAt > 0 && System.currentTimeMillis() - backgroundAt >= idleTimeout && SecureVault.isOpen()) {
+        if (SecureVault.isOpen() && LockPolicy.shouldLock(backgroundAtElapsed, SystemClock.elapsedRealtime())) {
             lockNow()
         }
-        backgroundAt = 0
+        backgroundAtElapsed = -1L
         resetIdleTimer()
     }
     override fun onDestroy() {
