@@ -1,0 +1,158 @@
+name: PsicoAgenda - APK assinado sob comando manual
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: psicoagenda-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validar-e-assinar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Obter projeto privado
+        uses: actions/checkout@v4
+
+      - name: Preparar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Preparar Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Compilar testes de criptografia (sem pacientes reais)
+        shell: bash
+        run: |
+          gradle --no-daemon --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest
+
+      - name: Liberar armazenamento para emulador Android
+        shell: bash
+        run: |
+          echo "Espaco antes da limpeza:"
+          df -h /
+          # Ferramentas preinstaladas do runner, nao usadas pelo PsicoAgenda.
+          sudo rm -rf /usr/share/dotnet /usr/local/share/powershell /opt/ghc
+          echo "Espaco depois da limpeza:"
+          df -h /
+
+      - name: Liberar aceleracao de emulador via KVM
+        shell: bash
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Rodar criptografia no emulador Android 35
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disk-size: 2048M
+          emulator-boot-timeout: 600
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -partition-size 1024
+          script: bash -o pipefail -c 'gradle --no-daemon --stacktrace :app:connectedDebugAndroidTest 2>&1 | tee psicoagenda-cripto-emulador.log'
+
+      - name: Confirmar que o teste Android realmente executou e passou
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import glob
+          from xml.etree import ElementTree as ET
+
+          files = glob.glob("app/build/outputs/androidTest-results/connected/**/*.xml", recursive=True)
+          cases = []
+          failures = 0
+          skipped = 0
+          for path in files:
+              try:
+                  tree = ET.parse(path)
+              except ET.ParseError:
+                  continue
+              root = tree.getroot()
+              suites = [root] if root.tag == "testsuite" else list(root.iter("testsuite"))
+              for suite in suites:
+                  failures += int(suite.get("failures", "0")) + int(suite.get("errors", "0"))
+                  skipped += int(suite.get("skipped", "0"))
+              for case in root.iter("testcase"):
+                  cases.append(case.get("name", ""))
+
+          required = {"agendaRecurrenceRescheduleAndPaymentsPreserveHistory",
+                      "encryptedRoomDatabaseSurvivesLockAndReopen",
+                      "screenIsProtectedAgainstScreenshots",
+                      "portableBackupRestoresUnderDifferentSqlCipherKey",
+                      "conflictingRemoteAppointmentsNeverPartiallyModifyDatabase",
+                      "encryptedRemindersRearmWithVaultLocked",
+                      "notificationContainsNoPatientIdentifiersAndIsSecretOnLockscreen"}
+          print("Arquivos XML:", len(files), "Testes:", cases, "Falhas:", failures, "Ignorados:", skipped)
+          missing = sorted(required - set(cases))
+          if missing:
+              raise SystemExit("ERRO: testes de seguranca nao executados: " + ", ".join(missing))
+          if failures or skipped:
+              raise SystemExit("ERRO: testes falharam ou foram ignorados. Nao aprovar criptografia.")
+          print("Teste de criptografia Android executado e concluido sem falhas.")
+          PY
+
+      - name: Testes JVM e lint de release
+        run: gradle --no-daemon --stacktrace :app:testReleaseUnitTest :app:lintRelease
+
+      - name: Assinar APK com chave permanente fornecida pelo proprietário
+        shell: bash
+        env:
+          PSICOAGENDA_KEYSTORE_BASE64: ${{ secrets.PSICOAGENDA_KEYSTORE_BASE64 }}
+          PSICOAGENDA_KEYSTORE_PASSWORD: ${{ secrets.PSICOAGENDA_KEYSTORE_PASSWORD }}
+          PSICOAGENDA_KEY_ALIAS: ${{ secrets.PSICOAGENDA_KEY_ALIAS }}
+          PSICOAGENDA_KEY_PASSWORD: ${{ secrets.PSICOAGENDA_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for required in PSICOAGENDA_KEYSTORE_BASE64 PSICOAGENDA_KEYSTORE_PASSWORD PSICOAGENDA_KEY_ALIAS PSICOAGENDA_KEY_PASSWORD; do
+            if [ -z "${!required}" ]; then
+              echo "Assinatura permanente não configurada: falta ${required}."
+              exit 1
+            fi
+          done
+          export PSICOAGENDA_SIGNING_FILE="${RUNNER_TEMP}/psicoagenda-release.jks"
+          trap 'rm -f "$PSICOAGENDA_SIGNING_FILE"' EXIT
+          umask 077
+          python3 - <<'PYKEY'
+          import base64, os
+          from pathlib import Path
+          Path(os.environ['PSICOAGENDA_SIGNING_FILE']).write_bytes(
+              base64.b64decode(os.environ['PSICOAGENDA_KEYSTORE_BASE64'], validate=True))
+          PYKEY
+          gradle --no-daemon --stacktrace :app:assembleRelease
+          python3 scripts/verificar-permissoes-apk.py app/build/outputs/apk/release/app-release.apk --release
+          "${ANDROID_HOME}/build-tools/36.0.0/apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
+          sha256sum app/build/outputs/apk/release/app-release.apk > app/build/outputs/apk/release/SHA256SUMS.txt
+
+      - name: Disponibilizar APK assinado privado
+        uses: actions/upload-artifact@v4
+        with:
+          name: PsicoAgenda-APK-ASSINADO
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/apk/release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Disponibilizar relatórios de validação
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PsicoAgenda-Validacao-Release
+          path: |
+            app/build/outputs/androidTest-results/connected/
+            app/build/reports/
+            psicoagenda-cripto-emulador.log
+          if-no-files-found: warn
+          retention-days: 14
