@@ -31,7 +31,7 @@ class ReminderBootPrivacyTest {
         val id = UUID.randomUUID().toString()
         val privateName = "PACIENTE_FICTICIO_PRIVADO_7Z"
         val appointment = AppointmentEntity(
-            id = id, patientId = "ficticio",
+            id = id, patientId = privateName,
             date = start.toLocalDate().toString(),
             time = start.toLocalTime().toString(),
             status = "AGENDADO"
