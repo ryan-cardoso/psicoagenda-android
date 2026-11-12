@@ -128,7 +128,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug 2>&1 | tee psicoagenda-build.log
+          gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:lintDebug :app:assembleDebug 2>&1 | tee psicoagenda-build.log
 
       - name: Conferir permissoes do APK
         run: python3 scripts/verificar-permissoes-apk.py app/build/outputs/apk/debug/app-debug.apk
@@ -175,5 +175,7 @@ jobs:
           path: |
             docs/RESULTADO_COMPILACAO.md
             psicoagenda-build.log
+            app/build/reports/lint-results-debug.*
           retention-days: 14
           if-no-files-found: warn
+

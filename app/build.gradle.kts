@@ -13,8 +13,8 @@ android {
         applicationId = "br.com.psicoagenda.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.13.0-validacao"
+        versionCode = 10
+        versionName = "0.14.0-validacao"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -84,3 +84,4 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
+
