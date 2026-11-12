@@ -3,7 +3,7 @@ package br.com.psicoagenda
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.espresso.Espresso.closeSoftKeyboard
+import androidx.compose.ui.semantics.SemanticsActions
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -22,32 +22,37 @@ class UserJourneyTest {
             ui.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty()
         }
     }
+    private fun submit(label: String, scroll: Boolean = false) {
+        val button = ui.onNode(hasText(label) and hasClickAction())
+        if (scroll) button.performScrollTo()
+        // A ação acessível do Compose não depende de escolher a janela do IME.
+        button.assertIsDisplayed().assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.OnClick) { it() }
+    }
+    private fun showPatient(name: String) {
+        ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(name))
+        ui.onNodeWithText(name).assertIsDisplayed()
+    }
     private fun createPatient(name: String) {
         ui.onNode(hasText("Novo", substring = true) and hasClickAction()).performClick()
         ui.onNode(hasText("Nome completo") and hasSetTextAction()).performTextInput(name)
-        closeSoftKeyboard()
-        tap("Salvar")
-        waitFor(name)
-        ui.onNodeWithText(name).assertIsDisplayed()
-        // O aviso transitório de gravação pode cobrir o último cartão do menu.
-        // Esperar a confirmação e seu desaparecimento antes da próxima navegação.
+        submit("Salvar")
         waitFor("Paciente salvo neste aparelho.")
         ui.waitUntil(timeoutMillis = 15000) {
             ui.onAllNodesWithText("Paciente salvo neste aparelho.").fetchSemanticsNodes().isEmpty()
         }
+        showPatient(name)
     }
     private fun unlock() {
         waitFor("Desbloquear dados locais")
         ui.onNode(hasText("Senha") and hasSetTextAction()).performTextInput(password)
-        closeSoftKeyboard()
-        tap("Desbloquear")
+        submit("Desbloquear", scroll = true)
         waitFor("Pacientes")
     }
     @Test fun userCanCreateVaultNavigateAndRecoverSession() {
         ui.onNode(hasText("Nova senha") and hasSetTextAction()).performTextInput(password)
         ui.onNode(hasText("Confirmar senha") and hasSetTextAction()).performTextInput(password)
-        closeSoftKeyboard()
-        tap("Criar cofre")
+        submit("Criar cofre", scroll = true)
         waitFor("Olá!")
 
         tap("Pacientes")
@@ -67,9 +72,9 @@ class UserJourneyTest {
         ui.activityRule.scenario.recreate()
         unlock()
         tap("Pacientes")
-        waitFor("Paciente Interface")
+        showPatient("Paciente Interface")
         createPatient("Paciente Após Reabertura")
-        ui.onNodeWithText("Paciente Interface").assertIsDisplayed()
+        showPatient("Paciente Interface")
 
         tap("Mais")
         ui.onNodeWithText("Configurações e backup", substring = true).performScrollTo().performClick()
@@ -84,8 +89,8 @@ class UserJourneyTest {
         ui.onNode(lockButton).performScrollTo().performClick()
         unlock()
         tap("Pacientes")
-        waitFor("Paciente Após Reabertura")
+        showPatient("Paciente Após Reabertura")
         createPatient("Paciente Após Bloqueio")
-        ui.onNodeWithText("Paciente Interface").assertIsDisplayed()
+        showPatient("Paciente Interface")
     }
 }
