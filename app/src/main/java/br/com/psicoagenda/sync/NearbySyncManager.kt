@@ -248,38 +248,79 @@ class NearbySyncManager(private val context: Context) {
 
     fun send(db: AppDatabase) {
         val endpoint = connectedId ?: run { status = "Primeiro conecte os dois aparelhos."; return }
+        val generation = sessionGate.epoch
         scope.launch {
+            var pendingTemp: File? = null
             try {
+                require(sessionGate.allows(endpoint, generation)) { "Conexão encerrada." }
                 status = "Preparando transferência criptografada..."
                 val snap = BackupManager.capture(db)
                 val compressed = withContext(Dispatchers.Default) {
                     val json = Gson().toJson(snap).toByteArray(Charsets.UTF_8)
-                    try { BoundedGzip.compress(json, 40 * 1024 * 1024, 40 * 1024 * 1024) }
-                    finally { json.fill(0) }
+                    try {
+                        BoundedGzip.compress(json, SyncTransportLimits.MAX_TRANSFER_BYTES,
+                            SyncTransportLimits.MAX_TRANSFER_BYTES)
+                    } finally { json.fill(0) }
                 }
-                require(compressed.size <= 40 * 1024 * 1024) { "Dados excedem o limite de 40 MB." }
                 val key = ByteArray(32).also { SecureRandom().nextBytes(it) }
-                val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
-                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-                cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv))
-                val encrypted = cipher.doFinal(compressed)
-                compressed.fill(0)
-                // Arquivo temporário só contém bytes CIFRADOS, nunca a planilha/prontuário em texto.
-                val tempfile = File(context.cacheDir, "transfer_${UUID.randomUUID()}.enc")
-                withContext(Dispatchers.IO) { tempfile.writeBytes(iv + encrypted) }
-                val file = Payload.fromFile(tempfile).apply { setSensitive(true) }
-                sentFiles[file.id] = tempfile
-                val header = JSONObject().put("type", "snapshot-key")
-                    .put("payloadId", file.id).put("deviceId", deviceId)
-                    .put("key", Base64.encodeToString(key, Base64.NO_WRAP))
-                    .put("sha256", sha256(iv + encrypted))
-                client.sendPayload(endpoint, Payload.fromBytes(header.toString().toByteArray(Charsets.UTF_8)))
-                    .addOnFailureListener { status = "Falha ao enviar metadados: ${it.message}" }
-                client.sendPayload(endpoint, file)
-                    .addOnSuccessListener { status = "Envio iniciado; aguarde a confirmação de transferência." }
-                    .addOnFailureListener { status = "Falha ao enviar arquivo: ${it.message}"; tempfile.delete() }
-                key.fill(0)
-            } catch (e: Exception) { status = "Não foi possível transferir: ${e.message}" }
+                try {
+                    val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
+                    val encrypted = try {
+                        require(compressed.size <= SyncTransportLimits.MAX_TRANSFER_BYTES - 28) {
+                            "Dados excedem o limite permitido."
+                        }
+                        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"),
+                            GCMParameterSpec(128, iv))
+                        cipher.doFinal(compressed)
+                    } finally { compressed.fill(0) }
+
+                    // Nunca gravamos o prontuário em texto claro na pasta temporária.
+                    val sealed = iv + encrypted
+                    encrypted.fill(0)
+                    val tempfile = File(context.cacheDir, "transfer_${UUID.randomUUID()}.enc")
+                    pendingTemp = tempfile
+                    try {
+                        withContext(Dispatchers.IO) { tempfile.writeBytes(sealed) }
+                        require(sessionGate.allows(endpoint, generation)) {
+                            "Sessão encerrada antes do envio."
+                        }
+                        val file = Payload.fromFile(tempfile).apply { setSensitive(true) }
+                        val header = JSONObject().put("type", "snapshot-key")
+                            .put("payloadId", file.id).put("deviceId", deviceId)
+                            .put("key", Base64.encodeToString(key, Base64.NO_WRAP))
+                            .put("sha256", sha256(sealed))
+                        sentFiles[file.id] = tempfile
+                        pendingTemp = null
+                        // Primeiro metadados, depois arquivo; falhas limpam o arquivo local.
+                        client.sendPayload(endpoint,
+                            Payload.fromBytes(header.toString().toByteArray(Charsets.UTF_8)))
+                            .addOnSuccessListener {
+                                if (sessionGate.allows(endpoint, generation)) {
+                                    client.sendPayload(endpoint, file)
+                                        .addOnSuccessListener {
+                                            if (sessionGate.allows(endpoint, generation))
+                                                status = "Envio iniciado; confira a transferência no outro aparelho."
+                                        }
+                                        .addOnFailureListener {
+                                            sentFiles.remove(file.id)?.delete()
+                                            if (sessionGate.allows(endpoint, generation))
+                                                status = "Falha ao enviar o arquivo. Tente novamente."
+                                        }
+                                } else sentFiles.remove(file.id)?.delete()
+                            }
+                            .addOnFailureListener {
+                                sentFiles.remove(file.id)?.delete()
+                                if (sessionGate.allows(endpoint, generation))
+                                    status = "Falha ao enviar metadados. Nenhum dado foi aplicado."
+                            }
+                    } finally { sealed.fill(0) }
+                } finally { key.fill(0) }
+            } catch (e: Exception) {
+                pendingTemp?.delete()
+                if (sessionGate.allows(endpoint, generation))
+                    status = "Não foi possível transferir: ${e.message}"
+            }
         }
     }
 
