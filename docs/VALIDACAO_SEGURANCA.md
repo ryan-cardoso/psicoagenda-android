@@ -35,3 +35,11 @@ Ele não é uma certificação de segurança ou uma autorização para uso com p
 - Testes de uso cotidiano e de restauração antes de qualquer cadastro real.
 
 **Decisão atual: proteção criptográfica funcional no emulador — APROVADA para testes fictícios. Uso clínico real — NÃO LIBERADO.**
+
+## Revisão adicional — restauração portátil entre chaves independentes
+
+- **Compilação Android e teste unitário:** sucesso. https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43190297857
+- **Teste instrumentado Android 35:** sucesso; **3 testes executados, 0 falhas, 0 ignorados**. https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43190351097
+- O teste `portableBackupRestoresUnderDifferentSqlCipherKey` criou dois bancos SQLCipher isolados, cada um com chave aleatória distinta, exportou backup portátil do primeiro e restaurou o conteúdo no segundo. Confirmou que a senha errada não modificou o destino e que os dados permaneceram cifrados após fechar e reabrir o banco de destino.
+- Adicionada orientação na tela Configurações para guardar a senha de backup separadamente e confirmar a restauração antes de apagar o aparelho antigo.
+- **Limitação:** dois bancos independentes no mesmo emulador não equivalem à transferência Nearby nem à recuperação em aparelhos Android físicos. Essas validações continuam pendentes.
