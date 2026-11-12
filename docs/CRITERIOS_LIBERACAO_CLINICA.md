@@ -13,6 +13,8 @@ O aplicativo armazena dados de saúde sensíveis. Uma compilação verde ou crip
 - [x] Bloqueio após cinco minutos utiliza contador monotônico (regras testadas).
 - [x] Recuperação do backup .psa em **banco SQLCipher com outra chave** no emulador Android, sem aceitar senha incorreta nem alterar o banco antes da restauração. Execução: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43190351097
 - [x] Tratamento de sessão antiga e metadados de transferência testado no JVM; rollback de conflito entre consultas confirmado em banco Room/SQLCipher de emulador Android, sem gravação parcial. Execução: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43195577340
+- [x] Lembretes cifrados reagendados pelo AlarmManager com o cofre bloqueado; teste de adulteração de plano e aviso sem dados clínicos e oculto na tela de bloqueio. Execução Android: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43198980351
+- [ ] Reinicialização física e entrega real da notificação no horário desejado, em tablet e celular.
 - [ ] Testes completos de biometria forte em Android físico.
 
 ## Testes obrigatórios nos dois aparelhos Android (dados fictícios)
