@@ -75,8 +75,47 @@ object SecureVault {
         currentPassphrase = dbKey.clone()
     }
 
-    fun sealLocalBackup(plain: ByteArray): ByteArray = seal(deviceKey(), plain)
-    fun openLocalBackup(encrypted: ByteArray): ByteArray = unseal(deviceKey(), encrypted)
+    // Cópias novas exigem TANTO o cofre desbloqueado QUANTO a chave Android Keystore.
+    // Mantemos leitura das cópias locais antigas, mas somente após desbloquear o cofre.
+    // Assim, código executado no mesmo dispositivo não consegue abrir backups novos
+    // usando apenas o Keystore enquanto o PsicoAgenda está bloqueado.
+    private val LOCAL_BACKUP_V2 = byteArrayOf(0x50, 0x53, 0x4C, 0x32) // "PSL2"
+
+    fun sealLocalBackup(plain: ByteArray): ByteArray {
+        val keyBytes = sessionPassphrase() // falha se o cofre estiver bloqueado
+        try {
+            val inner = seal(SecretKeySpec(keyBytes, "AES"), plain)
+            try {
+                return LOCAL_BACKUP_V2 + seal(deviceKey(), inner)
+            } finally {
+                inner.fill(0)
+            }
+        } finally {
+            keyBytes.fill(0)
+        }
+    }
+
+    fun openLocalBackup(encrypted: ByteArray): ByteArray {
+        val keyBytes = sessionPassphrase() // exigido até para backups antigos
+        try {
+            if (!encrypted.startsWith(LOCAL_BACKUP_V2)) {
+                return unseal(deviceKey(), encrypted) // cópia local anterior (somente testes)
+            }
+            val deviceCiphertext = encrypted.copyOfRange(LOCAL_BACKUP_V2.size, encrypted.size)
+            try {
+                val inner = unseal(deviceKey(), deviceCiphertext)
+                try {
+                    return unseal(SecretKeySpec(keyBytes, "AES"), inner)
+                } finally {
+                    inner.fill(0)
+                }
+            } finally {
+                deviceCiphertext.fill(0)
+            }
+        } finally {
+            keyBytes.fill(0)
+        }
+    }
 
     fun lock() {
         currentPassphrase?.fill(0)
