@@ -101,7 +101,8 @@ jobs:
                       "screenIsProtectedAgainstScreenshots",
                       "portableBackupRestoresUnderDifferentSqlCipherKey",
                       "conflictingRemoteAppointmentsNeverPartiallyModifyDatabase",
-                      "encryptedRemindersRearmWithVaultLocked"}
+                      "encryptedRemindersRearmWithVaultLocked",
+                      "notificationContainsNoPatientIdentifiersAndIsSecretOnLockscreen"}
           print("Arquivos XML:", len(files), "Testes:", cases, "Falhas:", failures, "Ignorados:", skipped)
           missing = sorted(required - set(cases))
           if missing:
