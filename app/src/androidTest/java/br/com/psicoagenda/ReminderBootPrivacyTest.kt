@@ -58,6 +58,9 @@ class ReminderBootPrivacyTest {
             assertFalse(SecureVault.isOpen())
             assertEquals("Alarme nao rearmado pelo Android apos bloqueio",
                 1, ReminderScheduler.rescheduleAfterBoot(context))
+            // Exercita os dois caminhos do Receiver; um reinicio fisico ainda
+            // sera verificado futuramente nos aparelhos reais.
+            BootReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
             BootReceiver().onReceive(context, Intent(Intent.ACTION_TIME_CHANGED))
             assertFalse("BootReceiver abriu cofre clinico", SecureVault.isOpen())
 
