@@ -311,7 +311,7 @@ private fun HomeScreen(
     val thisMonthDone = appts.count { YearMonth.parse(it.date.take(7)) == month && it.status == "REALIZADO" }
     val names = patients.associateBy { it.id }
     val paidByAppointment = payments.groupBy { it.appointmentId }.mapValues { (_, ps) -> ps.sumOf { it.amountCents } }
-    var details by remember { mutableStateOf<AppointmentEntity?>(null) }
+    var details by remember { mutableStateOf<String?>(null) }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { ContentTitle("Olá!", "${Appearance.professionalName} · Agenda de ${shortDate(now)}") }
         item {
@@ -330,10 +330,10 @@ private fun HomeScreen(
         if (today.isEmpty()) item { EmptyState("Dia sem agendamentos", "Abra a Agenda para criar a primeira consulta.") }
         items(today, key = { it.id }) { item ->
             AppointmentItem(item, names[item.patientId]?.name ?: "Paciente", paidByAppointment[item.id] ?: 0L,
-                names[item.patientId]?.colorArgb ?: 0xFF5967A8) { details = item }
+                names[item.patientId]?.colorArgb ?: 0xFF5967A8) { details = item.id }
         }
     }
-    details?.let { appt ->
+    br.com.psicoagenda.domain.currentSelection(details, appts) { it.id }?.let { appt ->
         AppointmentDetailDialog(appt, names[appt.patientId]?.name ?: "Paciente", paidByAppointment[appt.id] ?: 0L, vm) {
             details = null
         }
@@ -359,7 +359,7 @@ private fun AgendaScreen(
     val paidByAppointment = payments.groupBy { it.appointmentId }.mapValues { (_, ps) -> ps.sumOf { it.amountCents } }
     var showAppointmentForm by remember { mutableStateOf(false) }
     var showBlockForm by remember { mutableStateOf(false) }
-    var details by remember { mutableStateOf<AppointmentEntity?>(null) }
+    var details by remember { mutableStateOf<String?>(null) }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -451,7 +451,7 @@ private fun AgendaScreen(
         if (dayAppointments.isEmpty() && dayBlocks.isEmpty()) item { EmptyState("Nenhum compromisso", "Os horários desse dia estão livres.") }
         items(dayAppointments, key = { it.id }) { item ->
             AppointmentItem(item, names[item.patientId]?.name ?: "Paciente", paidByAppointment[item.id] ?: 0L,
-                names[item.patientId]?.colorArgb ?: 0xFF5967A8) { details = item }
+                names[item.patientId]?.colorArgb ?: 0xFF5967A8) { details = item.id }
         }
         items(dayBlocks, key = { it.id }) { block ->
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF1E6))) {
@@ -467,7 +467,7 @@ private fun AgendaScreen(
         AppointmentFormDialog(patients.filter { !it.archived }, selected, vm, onDismiss = { showAppointmentForm = false })
     }
     if (showBlockForm) BlockTimeDialog(selected, vm) { showBlockForm = false }
-    details?.let { appt ->
+    br.com.psicoagenda.domain.currentSelection(details, appts) { it.id }?.let { appt ->
         AppointmentDetailDialog(appt, names[appt.patientId]?.name ?: "Paciente", paidByAppointment[appt.id] ?: 0L, vm) { details = null }
     }
 }
@@ -544,7 +544,7 @@ private fun FinanceScreen(
             perAppointment[it.id] ?: 0L, it.status, it.chargeNoShow) },
         payments.map { br.com.psicoagenda.domain.FinancialReceipt(LocalDate.parse(it.paidOn), it.amountCents) })
     val nameById = patients.associateBy { it.id }
-    var selected by remember { mutableStateOf<AppointmentEntity?>(null) }
+    var selected by remember { mutableStateOf<String?>(null) }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         item { ContentTitle("Financeiro", "Recebido pela data do pagamento; saldos pela data da consulta") }
         item {
@@ -579,14 +579,12 @@ private fun FinanceScreen(
         if (monthlyAppointments.isEmpty() && summary.receivedCents == 0L) item { EmptyState("Sem movimentos", "As consultas e pagamentos aparecerão aqui.") }
         items(monthlyAppointments.sortedWith(compareByDescending<AppointmentEntity> { it.date }.thenByDescending { it.time }), key = { it.id }) { appt ->
             AppointmentItem(appt, nameById[appt.patientId]?.name ?: "Paciente", perAppointment[appt.id] ?: 0L,
-                nameById[appt.patientId]?.colorArgb ?: 0xFF5967A8) { selected = appt }
+                nameById[appt.patientId]?.colorArgb ?: 0xFF5967A8) { selected = appt.id }
         }
         item { Text("Faltas só entram em pendências quando a cobrança for marcada individualmente. Os fechamentos ficam em Relatórios.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
-    selected?.let { appt ->
+    br.com.psicoagenda.domain.currentSelection(selected, appts) { it.id }?.let { appt ->
         AppointmentDetailDialog(appt, nameById[appt.patientId]?.name ?: "Paciente", perAppointment[appt.id] ?: 0L, vm) { selected = null }
     }
 }
-
-

@@ -1,6 +1,8 @@
 package br.com.psicoagenda.data
 
 import androidx.room.withTransaction
+import br.com.psicoagenda.domain.AppointmentPolicy
+import br.com.psicoagenda.domain.SeriesOccurrence
 import br.com.psicoagenda.domain.MoneyRules
 import br.com.psicoagenda.domain.SchedulingRules
 import br.com.psicoagenda.domain.Slot
@@ -155,16 +157,14 @@ class AppRepository(private val database: AppDatabase, private val deviceId: Str
             require(current.status in setOf("AGENDADO", "CONFIRMADO", "PENDENTE", "AGUARDANDO_REMARCACAO")) {
                 "Essa consulta já tem histórico encerrado; use um novo agendamento."
             }
-            val sameSeries = if (futureSeries && current.recurrenceId != null) {
-                dao.allAppointments().filter {
-                    it.recurrenceId == current.recurrenceId && it.date >= current.date &&
-                        it.status in setOf("AGENDADO", "CONFIRMADO", "PENDENTE")
-                }
-            } else listOf(current)
-            val changes = sameSeries.map { old ->
-                val newDate = if (futureSeries && sameSeries.size > 1) {
-                    date.plusDays(java.time.temporal.ChronoUnit.DAYS.between(LocalDate.parse(current.date), LocalDate.parse(old.date)))
-                } else date
+            val candidates = if (futureSeries && current.recurrenceId != null) {
+                dao.allAppointments().filter { it.recurrenceId == current.recurrenceId && it.date >= current.date }
+            } else emptyList()
+            val editDates = AppointmentPolicy.editDates(current.toOccurrence(),
+                candidates.map { it.toOccurrence() }, date, futureSeries)
+            val originals = candidates.associateBy { it.id } + (current.id to current)
+            val changes = editDates.map { (id, newDate) ->
+                val old = originals.getValue(id)
                 old.copy(date = newDate.toString(), time = time.toString(),
                     durationMinutes = duration, feeCents = cents, version = old.version + 1,
                     updatedAt = System.currentTimeMillis())
@@ -192,7 +192,7 @@ class AppRepository(private val database: AppDatabase, private val deviceId: Str
                 }
             }
             changes.forEach { changed ->
-                val original = sameSeries.first { it.id == changed.id }
+                val original = originals.getValue(changed.id)
                 dao.updateAppointment(changed)
                 audit("appointment", changed.id, "EDIT", "De ${original.date} ${original.time} para ${changed.date} ${changed.time}; valor atualizado")
             }
@@ -248,12 +248,12 @@ class AppRepository(private val database: AppDatabase, private val deviceId: Str
     }
 
     suspend fun changeStatus(id: String, status: String) {
-        require(status in ALLOWED_STATUSES && status !in setOf("REMARCADO", "AGUARDANDO_REMARCACAO")) {
+        require(status in ALLOWED_STATUSES && AppointmentPolicy.canChangeStatus(status)) {
             "Use o fluxo próprio para remarcar uma consulta."
         }
         database.withTransaction {
             val current = requireNotNull(dao.findAppointment(id)) { "Consulta não encontrada." }
-            require(current.status !in setOf("REMARCADO", "AGUARDANDO_REMARCACAO")) {
+            require(AppointmentPolicy.canChangeStatus(current.status)) {
                 "Finalize a remarcação pela agenda para preservar o histórico."
             }
             require(!(status == "CANCELADO" && dao.amountPaid(id) > 0L)) {
@@ -281,7 +281,7 @@ class AppRepository(private val database: AppDatabase, private val deviceId: Str
         require(date <= LocalDate.now()) { "Não registre recebimento em data futura." }
         database.withTransaction {
             val appt = dao.findAppointment(appointmentId) ?: error("Consulta não encontrada.")
-            require(appt.status !in setOf("CANCELADO", "REMARCADO")) {
+            require(AppointmentPolicy.canRegisterPayment(appt.status)) {
                 "Sessão cancelada ou remarcada não recebe novos pagamentos; abra a sessão ativa."
             }
             val current = dao.amountPaid(appointmentId)
@@ -448,6 +448,9 @@ class AppRepository(private val database: AppDatabase, private val deviceId: Str
             audit("closing", month, "CREATE", "Fechamento original do período registrado e preservado")
         }
     }
+
+    private fun AppointmentEntity.toOccurrence() =
+        SeriesOccurrence(id, LocalDate.parse(date), recurrenceId, status)
 
     private fun AppointmentEntity.toSlot() =
         Slot(LocalDate.parse(date), LocalTime.parse(time), durationMinutes)

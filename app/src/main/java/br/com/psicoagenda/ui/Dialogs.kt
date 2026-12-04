@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import br.com.psicoagenda.data.AppointmentEntity
+import br.com.psicoagenda.domain.AppointmentPolicy
 import br.com.psicoagenda.data.PatientEntity
 import br.com.psicoagenda.data.AppRepository
 import br.com.psicoagenda.domain.SchedulingRules
@@ -248,7 +249,8 @@ fun BlockTimeDialog(initialDate: LocalDate, vm: MainViewModel, onDismiss: () -> 
 fun AppointmentDetailDialog(
     appt: AppointmentEntity, name: String, paidCents: Long, vm: MainViewModel, onDismiss: () -> Unit
 ) {
-    var status by remember(appt.id) { mutableStateOf(appt.status) }
+    var status by remember(appt.id, appt.status) { mutableStateOf(appt.status) }
+    val canChangeStatus = AppointmentPolicy.canChangeStatus(appt.status)
     var showPayment by remember { mutableStateOf(false) }
     var showReschedule by remember { mutableStateOf(false) }
     var showEdit by remember { mutableStateOf(false) }
@@ -260,11 +262,17 @@ fun AppointmentDetailDialog(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("${shortDate(LocalDate.parse(appt.date))} às ${appt.time} · ${appt.durationMinutes} min")
                 Text("Sessão: ${price(appt.feeCents)} | Pago: ${price(paidCents)} | Restante: ${price(left)}")
-                SelectionButton("Situação do atendimento", status,
-                    listOf(
-                        "AGENDADO" to "Agendado", "CONFIRMADO" to "Confirmado", "PENDENTE" to "Aguardando confirmação",
-                        "REALIZADO" to "Realizado", "FALTOU" to "Não compareceu", "CANCELADO" to "Cancelado"
-                    )) { status = it }
+                if (canChangeStatus) {
+                    SelectionButton("Situação do atendimento", status,
+                        listOf(
+                            "AGENDADO" to "Agendado", "CONFIRMADO" to "Confirmado", "PENDENTE" to "Aguardando confirmação",
+                            "REALIZADO" to "Realizado", "FALTOU" to "Não compareceu", "CANCELADO" to "Cancelado"
+                        )) { status = it }
+                } else if (appt.status == "REMARCADO") {
+                    Text("Sessão remarcada. Consulte o novo agendamento na agenda.")
+                } else {
+                    Text("Aguardando remarcação. Use “Remarcar sessão” para definir o novo horário.")
+                }
                 if (appt.status == "FALTOU") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Cobrar esta falta?", modifier = Modifier.weight(1f))
@@ -275,14 +283,18 @@ fun AppointmentDetailDialog(
                     OutlinedButton(onClick = { showEdit = true }) { Text("Editar dia, horário ou valor") }
                     OutlinedButton(onClick = { showReschedule = true }) { Text("↻ Remarcar sessão") }
                 }
-                if (left > 0L && appt.status != "CANCELADO") {
+                if (left > 0L && AppointmentPolicy.canRegisterPayment(appt.status)) {
                     OutlinedButton(onClick = { showPayment = true }) { Text("Registrar pagamento") }
                 }
                 Text("O histórico é preservado: não apagamos consultas concluídas ou canceladas.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
-        confirmButton = { Button(onClick = { vm.changeStatus(appt.id, status, onDismiss) }) { Text("Salvar situação") } },
+        confirmButton = {
+            if (canChangeStatus) {
+                Button(onClick = { vm.changeStatus(appt.id, status, onDismiss) }) { Text("Salvar situação") }
+            }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Fechar") } }
     )
     if (showEdit) EditAppointmentDialog(appt, vm) { showEdit = false; onDismiss() }
@@ -402,4 +414,3 @@ private fun EditAppointmentDialog(appt: AppointmentEntity, vm: MainViewModel, on
             duration.toIntOrNull() ?: 0, fee, future, onDismiss) }) { Text("Salvar alterações") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } })
 }
-
