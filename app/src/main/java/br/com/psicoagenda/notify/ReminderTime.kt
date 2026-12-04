@@ -11,4 +11,15 @@ object ReminderTime {
         val instant = LocalDateTime.parse(localDateTime).atZone(zone).toInstant()
         return instant.toEpochMilli() - leadMinutes * 60_000L
     }
+    internal fun futureBootAlarm(slot: String?, lead: Int, storedEpochMillis: Long,
+                                 now: Long, zone: ZoneId): Long? {
+        val at = if (slot == null) storedEpochMillis else try {
+            alarmEpochMillis(slot, lead, zone)
+        } catch (_: java.time.DateTimeException) {
+            return null
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
+        return at.takeIf { it > now }
+    }
 }

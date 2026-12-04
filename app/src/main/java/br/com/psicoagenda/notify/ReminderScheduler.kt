@@ -110,13 +110,12 @@ object ReminderScheduler {
                 val code = e.optInt("code")
                 if (!used.add(code)) continue
                 manager.cancel(pending(context, code))
-                val at = if (e.has("slot")) {
-                    ReminderTime.alarmEpochMillis(e.getString("slot"), e.optInt("lead", 30), ZoneId.systemDefault())
-                } else e.optLong("at")
-                if (at > now) {
-                    manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending(context, code))
-                    scheduledCount++
-                }
+                val at = ReminderTime.futureBootAlarm(
+                    e.optString("slot").takeIf { e.has("slot") }, e.optInt("lead", 30),
+                    e.optLong("at"), now, ZoneId.systemDefault()
+                ) ?: continue
+                manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending(context, code))
+                scheduledCount++
             }
             scheduledCount
         } catch (_: Exception) {
@@ -170,3 +169,4 @@ class BootReceiver : BroadcastReceiver() {
             intent.action == Intent.ACTION_TIME_CHANGED) ReminderScheduler.rescheduleAfterBoot(context)
     }
 }
+
