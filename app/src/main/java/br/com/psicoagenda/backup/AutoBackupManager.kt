@@ -24,9 +24,10 @@ object AutoBackupManager {
             f.isFile && f.name.startsWith("auto_") && f.name.endsWith(".psa_local")
         }.orEmpty().toList()
         val last = pref.getLong("last_auto_backup", 0L)
-        // Se os arquivos sumirem (limpeza/armazenamento), recrie uma cópia,
-        // mesmo que as preferências ainda indiquem que há uma cópia recente.
-        if (AutoBackupCadence.canSkip(System.currentTimeMillis(), last, previousFiles.isNotEmpty())) {
+        // A preferência indica quando houve uma cópia, não se ela continua utilizável.
+        if (AutoBackupCadence.canSkip(System.currentTimeMillis(), last, previousFiles) { file ->
+                readVerifiedLocalSnapshot(file)
+            }) {
             return@withContext
         }
         val snapshot = BackupManager.capture(db)

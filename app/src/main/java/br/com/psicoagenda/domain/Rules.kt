@@ -92,17 +92,21 @@ object SchedulingRules {
 }
 
 object MoneyRules {
+    private val wholePtBr = Regex("""[0-9]{1,3}(?:\.[0-9]{3})+""")
     private val dotAmount = Regex("""(?:[0-9]+(?:\.[0-9]{1,2})?|\.[0-9]{1,2})""")
     private val commaAmount = Regex("""(?:[0-9]+|[0-9]{1,3}(?:\.[0-9]{3})+)?,[0-9]{1,2}""")
 
     /** Ex.: 120,50 / 120.50 / 1.200,50 -> valor em centavos. */
     fun parseCents(input: String): Long {
-        val clean = input.trim().removePrefix("R$").trim()
+        val trimmed = input.trim()
+        val isExplicitlyReal = trimmed.startsWith("R$")
+        val clean = trimmed.removePrefix("R$").trim()
         require(clean.isNotEmpty()) { "Informe um valor." }
         require(!clean.startsWith('-')) { "Valor não pode ser negativo." }
         require(clean.length <= 48) { "Valor acima do limite aceito." }
         val decimal = when {
             commaAmount.matches(clean) -> clean.replace(".", "").replace(',', '.')
+            isExplicitlyReal && wholePtBr.matches(clean) -> clean.replace(".", "")
             dotAmount.matches(clean) -> clean
             else -> throw IllegalArgumentException("Valor inválido. Use até duas casas decimais.")
         }

@@ -20,4 +20,18 @@ internal object AutoBackupCadence {
         check(previous < Long.MAX_VALUE) { "Não foi possível ordenar uma nova cópia local." }
         return previous + 1
     }
+    /** Uma cópia recente só cobre o aparelho se a última cópia puder ser lida e validada. */
+    fun canSkip(nowMillis: Long, lastBackupMillis: Long, files: List<File>,
+                verify: (File) -> Unit): Boolean {
+        if (!canSkip(nowMillis, lastBackupMillis, files.isNotEmpty())) return false
+        val newest = LocalBackupSelector.newestFirst(files).first()
+        return try {
+            verify(newest)
+            true
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+    }
 }
