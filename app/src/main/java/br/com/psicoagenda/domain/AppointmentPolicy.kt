@@ -28,4 +28,8 @@ internal object AppointmentPolicy {
             occurrence.id to newDate.plusDays(ChronoUnit.DAYS.between(anchor.date, occurrence.date))
         }
     }
+    /** A pendência liberou o horário antigo; pode retomá-lo após nova checagem. */
+    fun canRescheduleTo(status: String, original: Slot, target: Slot): Boolean =
+        original.date != target.date || original.time != target.time ||
+            status == "AGUARDANDO_REMARCACAO"
 }

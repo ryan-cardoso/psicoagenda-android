@@ -347,17 +347,25 @@ fun RescheduleDialog(appt: AppointmentEntity, vm: MainViewModel, onDismiss: () -
     val preferences = context.getSharedPreferences("psicoagenda_local_preferences", 0)
     val workStart = LocalTime.parse(preferences.getString("work_start", "08:00") ?: "08:00")
     val workEnd = LocalTime.parse(preferences.getString("work_end", "19:00") ?: "19:00")
-    val proposals = remember(date, busy, workStart, workEnd) {
-        SchedulingRules.availableTimes(date, workStart, workEnd, busy,
+    val original = Slot(LocalDate.parse(appt.date), LocalTime.parse(appt.time), appt.durationMinutes)
+    val proposals = remember(date, busy, workStart, workEnd, original, appt.status) {
+        val suggested = SchedulingRules.availableTimes(date, workStart, workEnd, busy,
             limit = 48, durationMinutes = appt.durationMinutes).filter {
                 (date != LocalDate.now() || it > LocalTime.now()) &&
-                    (date.toString() != appt.date || it != LocalTime.parse(appt.time))
-            }.take(8)
+                    AppointmentPolicy.canRescheduleTo(appt.status, original, Slot(date, it, appt.durationMinutes))
+            }
+        val feasibleOriginal = appt.status == "AGUARDANDO_REMARCACAO" && date == original.date &&
+            (date != LocalDate.now() || original.time > LocalTime.now()) &&
+            SchedulingRules.withinWorkingHours(original, workStart, workEnd) &&
+            busy.none { SchedulingRules.overlaps(original, it) }
+        (if (feasibleOriginal) listOf(original.time) + suggested else suggested).distinct().take(8)
     }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Remarcar atendimento") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("O compromisso original será preservado no histórico.")
+                Text(if (appt.status == "AGUARDANDO_REMARCACAO")
+                    "Se ainda estiver livre, você também pode retomar o horário original."
+                else "O compromisso original será preservado no histórico.")
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Já defini novo dia e horário", modifier = Modifier.weight(1f))
                     Switch(knownDate, onCheckedChange = { knownDate = it })

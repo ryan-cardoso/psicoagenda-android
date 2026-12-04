@@ -2,6 +2,9 @@ package br.com.psicoagenda.data
 
 import androidx.room.withTransaction
 import br.com.psicoagenda.domain.AppointmentPolicy
+import br.com.psicoagenda.domain.ClosingCharge
+import br.com.psicoagenda.domain.ClosingReceipt
+import br.com.psicoagenda.domain.FinancialRules
 import br.com.psicoagenda.domain.SeriesOccurrence
 import br.com.psicoagenda.domain.MoneyRules
 import br.com.psicoagenda.domain.SchedulingRules
@@ -391,10 +394,11 @@ class AppRepository(private val database: AppDatabase, private val deviceId: Str
                 return@withTransaction
             }
             require(newDate >= LocalDate.now()) { "Informe um dia de hoje em diante." }
-            require(newDate.toString() != old.date || newTime.toString() != old.time) {
+            val proposed = Slot(newDate, newTime, old.durationMinutes)
+            val original = old.toSlot()
+            require(AppointmentPolicy.canRescheduleTo(old.status, original, proposed)) {
                 "Escolha uma nova data ou um novo horário diferente do original."
             }
-            val proposed = Slot(newDate, newTime, old.durationMinutes)
             SchedulingRules.validateSlot(proposed)
             require(SchedulingRules.withinWorkingHours(proposed, workStart, workEnd)) {
                 "A nova consulta está fora do expediente configurado."
@@ -404,6 +408,11 @@ class AppRepository(private val database: AppDatabase, private val deviceId: Str
             }) { "Existe outra sessão nesse horário." }
             require(dao.blocksOn(newDate.toString()).none { SchedulingRules.overlaps(proposed, it.toSlot()) }) {
                 "Horário bloqueado."
+            }
+            if (proposed == original) {
+                dao.updateAppointmentStatus(id, "AGENDADO", System.currentTimeMillis())
+                audit("appointment", id, "RESCHEDULE_RESUMED", "Consulta retomada no horário original")
+                return@withTransaction
             }
             require(dao.amountPaid(id) == 0L) {
                 "Há pagamentos vinculados à sessão; ajuste financeiro antes da remarcação."
@@ -435,16 +444,16 @@ class AppRepository(private val database: AppDatabase, private val deviceId: Str
         require(!ym.isAfter(java.time.YearMonth.now())) { "Não feche meses futuros." }
         database.withTransaction {
             val appts = dao.allAppointments().filter { it.date.startsWith(month) }
-            val payments = dao.allPayments().filter { it.paidOn.startsWith(month) }
-            val paidById = dao.allPayments().groupBy { it.appointmentId }
-                .mapValues { (_, list) -> list.sumOf { it.amountCents } }
-            val due = appts.filter { it.status == "REALIZADO" || (it.status == "FALTOU" && it.chargeNoShow) }
-                .sumOf { (it.feeCents - (paidById[it.id] ?: 0L)).coerceAtLeast(0L) }
+            val summary = FinancialRules.closing(ym, appts.map {
+                ClosingCharge(it.id, LocalDate.parse(it.date), it.feeCents, it.status, it.chargeNoShow)
+            }, dao.allPayments().map {
+                ClosingReceipt(it.appointmentId, LocalDate.parse(it.paidOn), it.amountCents)
+            })
             val existing = dao.allClosings().firstOrNull { it.month == month }
             require(existing == null) { "Este mês já foi fechado. O fechamento histórico é imutável; confira os novos lançamentos nos relatórios atuais." }
             dao.saveClosing(MonthlyClosingEntity(month, appts.count { it.status == "REALIZADO" },
                 appts.count { it.status == "FALTOU" }, appts.count { it.status == "CANCELADO" },
-                payments.sumOf { it.amountCents }, due, System.currentTimeMillis(), 1))
+                summary.receivedCents, summary.dueCents, System.currentTimeMillis(), 1))
             audit("closing", month, "CREATE", "Fechamento original do período registrado e preservado")
         }
     }

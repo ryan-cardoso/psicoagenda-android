@@ -9,7 +9,22 @@ data class FinancialCharge(val date: LocalDate, val feeCents: Long, val paidCent
 data class FinancialReceipt(val date: LocalDate, val cents: Long)
 data class FinancialSummary(val receivedCents: Long, val expectedCents: Long, val dueCents: Long)
 
+internal data class ClosingCharge(
+    val id: String, val date: LocalDate, val feeCents: Long, val status: String, val chargeNoShow: Boolean
+)
+internal data class ClosingReceipt(val appointmentId: String, val date: LocalDate, val cents: Long)
+
 object FinancialRules {
+    internal fun closing(month: YearMonth, charges: List<ClosingCharge>,
+                         receipts: List<ClosingReceipt>): FinancialSummary {
+        val range = month.atDay(1) to month.atEndOfMonth()
+        val paidAtClose = receipts.filter { it.date <= range.second }
+            .groupBy { it.appointmentId }.mapValues { (_, rows) -> rows.sumOf { it.cents } }
+        return summarize(range, charges.map {
+            FinancialCharge(it.date, it.feeCents, paidAtClose[it.id] ?: 0L, it.status, it.chargeNoShow)
+        }, receipts.map { FinancialReceipt(it.date, it.cents) })
+    }
+
     fun range(date: LocalDate, period: String): Pair<LocalDate, LocalDate> = when (period) {
         "DIA" -> date to date
         "SEMANA" -> date.with(DayOfWeek.MONDAY).let { it to it.plusDays(6) }
