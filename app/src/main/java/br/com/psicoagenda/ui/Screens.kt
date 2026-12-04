@@ -535,6 +535,12 @@ private fun FinanceScreen(
     var dateText by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var period by rememberSaveable { mutableStateOf("MES") }
     val anchor = LocalDate.parse(dateText)
+    var preferredDay by rememberSaveable { mutableStateOf(anchor.dayOfMonth) }
+    fun movePeriod(step: Long) {
+        val next = br.com.psicoagenda.domain.FinancialRules.move(anchor, period, step, preferredDay)
+        dateText = next.toString()
+        if (period == "DIA" || period == "SEMANA") preferredDay = next.dayOfMonth
+    }
     val range = br.com.psicoagenda.domain.FinancialRules.range(anchor, period)
     val monthlyAppointments = appts.filter { it.date >= range.first.toString() && it.date <= range.second.toString() }
     val completed = monthlyAppointments.filter { it.status == "REALIZADO" }
@@ -556,11 +562,14 @@ private fun FinanceScreen(
         }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { dateText = br.com.psicoagenda.domain.FinancialRules.move(anchor, period, -1).toString() }) {
+                IconButton(onClick = { movePeriod(-1) }) {
                     Icon(Icons.Outlined.ChevronLeft, "Período anterior")
                 }
-                DateButton(date = anchor, onSelect = { dateText = it.toString() })
-                IconButton(onClick = { dateText = br.com.psicoagenda.domain.FinancialRules.move(anchor, period, 1).toString() }) {
+                DateButton(date = anchor, onSelect = {
+                    preferredDay = it.dayOfMonth
+                    dateText = it.toString()
+                })
+                IconButton(onClick = { movePeriod(1) }) {
                     Icon(Icons.Outlined.ChevronRight, "Próximo período")
                 }
             }

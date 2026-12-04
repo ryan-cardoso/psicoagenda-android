@@ -26,6 +26,7 @@ object ReminderScheduler {
     private const val CHANNEL = "consultas_discretas"
     private const val FIELD_ENCRYPTED = "entries_sealed_v1"
     private const val MAX_ENTRIES = 80
+    internal const val EXTRA_APPOINTMENT_START = "appointment_start_epoch"
 
     private fun planned(context: Context, appointments: List<AppointmentEntity>): List<PlannedReminder> {
         val minutes = context.getSharedPreferences("psicoagenda_local_preferences", Context.MODE_PRIVATE)
@@ -87,7 +88,8 @@ object ReminderScheduler {
         for (i in 0 until previous.length()) manager.cancel(pending(context, previous.optInt(i)))
         val saved = JSONArray()
         for (e in items) {
-            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, e.at, pending(context, e.code))
+            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, e.at,
+                pending(context, e.code, ReminderTime.appointmentStart(e.at, e.lead)))
             saved.put(e.code)
         }
         preferences.edit().putString("scheduled", saved.toString()).apply()
@@ -110,11 +112,13 @@ object ReminderScheduler {
                 val code = e.optInt("code")
                 if (!used.add(code)) continue
                 manager.cancel(pending(context, code))
+                val lead = e.optInt("lead", 30)
                 val at = ReminderTime.futureBootAlarm(
-                    e.optString("slot").takeIf { e.has("slot") }, e.optInt("lead", 30),
+                    e.optString("slot").takeIf { e.has("slot") }, lead,
                     e.optLong("at"), now, ZoneId.systemDefault()
                 ) ?: continue
-                manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending(context, code))
+                manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at,
+                    pending(context, code, ReminderTime.appointmentStart(at, lead)))
                 scheduledCount++
             }
             scheduledCount
@@ -130,9 +134,10 @@ object ReminderScheduler {
         persistForBoot(context, planned(context, appointments))
     }
 
-    private fun pending(context: Context, code: Int): PendingIntent =
+    private fun pending(context: Context, code: Int, appointmentStart: Long? = null): PendingIntent =
         PendingIntent.getBroadcast(context, code, Intent(context, ReminderReceiver::class.java).apply {
             putExtra("id", code)
+            if (appointmentStart != null) putExtra(EXTRA_APPOINTMENT_START, appointmentStart)
         }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
     fun sendNotification(context: Context, id: Int) {
@@ -160,7 +165,11 @@ object ReminderScheduler {
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        ReminderScheduler.sendNotification(context, intent.getIntExtra("id", 0))
+        val key = ReminderScheduler.EXTRA_APPOINTMENT_START
+        val start = if (intent.hasExtra(key)) intent.getLongExtra(key, 0L) else null
+        if (ReminderTime.shouldDeliver(System.currentTimeMillis(), start)) {
+            ReminderScheduler.sendNotification(context, intent.getIntExtra("id", 0))
+        }
     }
 }
 class BootReceiver : BroadcastReceiver() {
@@ -169,4 +178,3 @@ class BootReceiver : BroadcastReceiver() {
             intent.action == Intent.ACTION_TIME_CHANGED) ReminderScheduler.rescheduleAfterBoot(context)
     }
 }
-

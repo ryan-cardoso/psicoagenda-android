@@ -18,11 +18,12 @@ object FinancialRules {
         else -> error("Período inválido")
     }
 
-    fun move(date: LocalDate, period: String, step: Long): LocalDate = when (period) {
+    /** Preserve the chosen day when a shorter month temporarily clips it. */
+    fun move(date: LocalDate, period: String, step: Long, preferredDay: Int = date.dayOfMonth): LocalDate = when (period) {
         "DIA" -> date.plusDays(step)
         "SEMANA" -> date.plusWeeks(step)
-        "MES" -> date.plusMonths(step)
-        "ANO" -> date.plusYears(step)
+        "MES" -> YearMonth.from(date).plusMonths(step).let { it.atDay(preferredDay.coerceIn(1, it.lengthOfMonth())) }
+        "ANO" -> YearMonth.from(date).plusYears(step).let { it.atDay(preferredDay.coerceIn(1, it.lengthOfMonth())) }
         else -> error("Período inválido")
     }
 

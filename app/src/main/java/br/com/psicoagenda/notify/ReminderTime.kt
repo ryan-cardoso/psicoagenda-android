@@ -22,4 +22,14 @@ object ReminderTime {
         }
         return at.takeIf { it > now }
     }
+    /** Deadline for an inexact Android alarm, derived from the alarm originally armed. */
+    internal fun appointmentStart(alarm: Long, lead: Int): Long? {
+        if (lead !in 0..1440) return null
+        val advance = lead * 60_000L
+        return if (alarm <= Long.MAX_VALUE - advance) alarm + advance else null
+    }
+
+    /** Alarm intents issued by previous releases had no deadline. */
+    internal fun shouldDeliver(now: Long, appointmentStart: Long?): Boolean =
+        appointmentStart == null || now < appointmentStart
 }
