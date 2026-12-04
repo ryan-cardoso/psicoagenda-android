@@ -22,11 +22,11 @@ object AutoBackupManager {
         check(root.isDirectory || root.mkdirs()) { "Pasta de cópias locais indisponível." }
         val previousFiles = root.listFiles { f ->
             f.isFile && f.name.startsWith("auto_") && f.name.endsWith(".psa_local")
-        }.orEmpty()
+        }.orEmpty().toList()
         val last = pref.getLong("last_auto_backup", 0L)
         // Se os arquivos sumirem (limpeza/armazenamento), recrie uma cópia,
         // mesmo que as preferências ainda indiquem que há uma cópia recente.
-        if (previousFiles.isNotEmpty() && System.currentTimeMillis() - last < 24 * 60 * 60 * 1000L) {
+        if (AutoBackupCadence.canSkip(System.currentTimeMillis(), last, previousFiles.isNotEmpty())) {
             return@withContext
         }
         val snapshot = BackupManager.capture(db)
@@ -38,7 +38,8 @@ object AutoBackupManager {
         val encrypted = try { SecureVault.sealLocalBackup(zipped) }
                         finally { zipped.fill(0) }
         require(encrypted.size <= MAX_ENCRYPTED) { "Cópia local grande demais." }
-        val target = File(root, "auto_${System.currentTimeMillis()}_${UUID.randomUUID()}.psa_local")
+        val orderingTimestamp = AutoBackupCadence.nextFilenameTimestamp(System.currentTimeMillis(), previousFiles)
+        val target = File(root, "auto_${orderingTimestamp}_${UUID.randomUUID()}.psa_local")
         val temp = File(root, ".pending_${UUID.randomUUID()}")
         try {
             temp.outputStream().use { stream -> stream.write(encrypted); stream.fd.sync() }
@@ -51,8 +52,10 @@ object AutoBackupManager {
             check(pref.edit().putLong("last_auto_backup", System.currentTimeMillis()).commit()) {
                 "Não foi possível registrar a cópia local."
             }
-            root.listFiles { f -> f.isFile && f.name.startsWith("auto_") && f.name.endsWith(".psa_local") }
-                ?.sortedByDescending { it.name }?.drop(5)?.forEach { it.delete() }
+            val copies = root.listFiles { f ->
+                f.isFile && f.name.startsWith("auto_") && f.name.endsWith(".psa_local")
+            }.orEmpty().toList()
+            LocalBackupSelector.newestFirst(copies).drop(5).forEach { it.delete() }
         } finally { temp.delete(); encrypted.fill(0) }
     }
 
@@ -70,9 +73,9 @@ object AutoBackupManager {
     suspend fun restoreLatest(context: Context, db: AppDatabase): RestoredLocalBackup =
         withContext(Dispatchers.IO) {
             val root = File(context.filesDir, "local_backups")
-            val candidates = root.listFiles { f ->
+            val candidates = LocalBackupSelector.newestFirst(root.listFiles { f ->
                 f.isFile && f.name.startsWith("auto_") && f.name.endsWith(".psa_local")
-            }?.sortedByDescending { it.name }.orEmpty()
+            }.orEmpty().toList())
 
             val (file, snapshot) = LocalBackupSelector.latestValid(candidates) { candidate ->
                 readVerifiedLocalSnapshot(candidate)
