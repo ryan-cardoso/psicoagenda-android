@@ -1,7 +1,6 @@
 package br.com.psicoagenda.domain
 
 import java.math.BigDecimal
-import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -56,15 +55,25 @@ object SchedulingRules {
 }
 
 object MoneyRules {
+    private val dotAmount = Regex("""(?:[0-9]+(?:\.[0-9]{1,2})?|\.[0-9]{1,2})""")
+    private val commaAmount = Regex("""(?:[0-9]+|[0-9]{1,3}(?:\.[0-9]{3})+)?,[0-9]{1,2}""")
+
     /** Ex.: 120,50 / 120.50 / 1.200,50 -> valor em centavos. */
     fun parseCents(input: String): Long {
-        val clean = input.trim().replace("R$", "").replace(" ", "")
+        val clean = input.trim().removePrefix("R$").trim()
         require(clean.isNotEmpty()) { "Informe um valor." }
-        val decimal = if (clean.contains(',')) clean.replace(".", "").replace(',', '.') else clean
-        val amount = decimal.toBigDecimalOrNull() ?: throw IllegalArgumentException("Valor inválido.")
-        require(amount >= BigDecimal.ZERO) { "Valor não pode ser negativo." }
-        require(amount.scale() <= 2) { "Use no máximo duas casas decimais." }
-        return amount.multiply(BigDecimal(100)).setScale(0, RoundingMode.UNNECESSARY).longValueExact()
+        require(!clean.startsWith('-')) { "Valor não pode ser negativo." }
+        require(clean.length <= 48) { "Valor acima do limite aceito." }
+        val decimal = when {
+            commaAmount.matches(clean) -> clean.replace(".", "").replace(',', '.')
+            dotAmount.matches(clean) -> clean
+            else -> throw IllegalArgumentException("Valor inválido. Use até duas casas decimais.")
+        }
+        return try {
+            decimal.toBigDecimal().movePointRight(2).longValueExact()
+        } catch (e: ArithmeticException) {
+            throw IllegalArgumentException("Valor acima do limite aceito.", e)
+        }
     }
 
     fun formatCents(cents: Long): String =
