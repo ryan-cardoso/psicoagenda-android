@@ -104,7 +104,9 @@ class PsicoAgendaReadinessMatrixTest(private val caseName: String, private val e
                     for (session in blocked.filter { it.date == date }) {
                         for (minute in session.startMinutes until session.endMinutes) marked[minute] = true
                     }
-                    val expected = generateSequence(start) { it + 30 }.takeWhile { it + duration <= end }
+                    // Oracle by minute: sample the grid and transitions from busy to free.
+                    val expected = (start..end - duration).asSequence()
+                        .filter { position -> (position - start) % 30 == 0 || (position > start && marked[position - 1]) }
                         .filter { position -> (position until position + duration).all { !marked[it] } }
                         .take(limit).map(::time).toList()
                     assertEquals(expected, SchedulingRules.availableTimes(date, time(start), time(end), blocked,

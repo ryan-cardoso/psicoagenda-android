@@ -48,14 +48,14 @@ class StressRulesTest {
                 val date = day.plusDays(random.nextInt(-1, 2).toLong())
                 Slot(date, time(random.nextInt(0, 1441 - length)), length)
             }
-            val model = (start..end step 30)
-                .filter { candidate -> candidate + duration <= end &&
-                    (candidate until candidate + duration).none { minute ->
-                        busy.any { b -> b.date == day &&
-                            minute in (b.time.hour * 60 + b.time.minute) until
-                            (b.time.hour * 60 + b.time.minute + b.durationMinutes) }
-                    }
-                }.take(limit).map(::time)
+            fun occupied(minute: Int) = busy.any { b -> b.date == day &&
+                minute in (b.time.hour * 60 + b.time.minute) until
+                (b.time.hour * 60 + b.time.minute + b.durationMinutes) }
+            val model = (start..end - duration)
+                .filter { candidate -> (candidate - start) % 30 == 0 ||
+                    (candidate > start && occupied(candidate - 1)) }
+                .filter { candidate -> (candidate until candidate + duration).none(::occupied) }
+                .take(limit).map(::time)
             assertEquals("agenda gerada $it", model,
                 SchedulingRules.availableTimes(day, time(start), time(end), busy, limit, duration))
         }

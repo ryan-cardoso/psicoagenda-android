@@ -32,19 +32,56 @@ object SchedulingRules {
         slot.startMinutes >= start.hour * 60 + start.minute &&
             slot.endMinutes <= end.hour * 60 + end.minute
 
-    /** Retorna até o limite de alternativas sem sobreposição ou intervalo bloqueado. */
+    /** Inclui o início exato de cada intervalo que cabe, além da grade habitual de 30 min. */
     fun availableTimes(day: LocalDate, workStart: LocalTime, workEnd: LocalTime,
                        busy: List<Slot>, limit: Int = 10, durationMinutes: Int = 50): List<LocalTime> {
-        val result = mutableListOf<LocalTime>()
         require(limit >= 0) { "Limite inválido." }
         require(durationMinutes in 10..240) { "Duração inválida." }
-        var minute = workStart.hour * 60 + workStart.minute
-        val endMinute = workEnd.hour * 60 + workEnd.minute
-        while (minute + durationMinutes <= endMinute && result.size < limit) {
-            val start = LocalTime.of(minute / 60, minute % 60)
-            val candidate = Slot(day, start, durationMinutes)
-            if (busy.none { overlaps(candidate, it) }) result.add(start)
-            minute += 30
+        val firstMinute = workStart.hour * 60 + workStart.minute
+        val lastMinute = workEnd.hour * 60 + workEnd.minute
+        val span = lastMinute - firstMinute
+        if (limit == 0 || span < durationMinutes) return emptyList()
+
+        // Intervalos meio abertos: um atendimento pode começar no fim exato
+        // do anterior. Contar os bloqueios cobre também sessões sobrepostas.
+        val changes = IntArray(span + 1)
+        for (slot in busy) {
+            if (slot.date != day) continue
+            val start = maxOf(slot.startMinutes, firstMinute)
+            val end = minOf(slot.endMinutes, lastMinute)
+            if (start < end) {
+                changes[start - firstMinute]++
+                changes[end - firstMinute]--
+            }
+        }
+
+        val result = mutableListOf<LocalTime>()
+        fun add(offset: Int) {
+            val minute = firstMinute + offset
+            result.add(LocalTime.of(minute / 60, minute % 60))
+        }
+
+        var occupied = 0
+        var gapStart = -1
+        for (offset in 0..span) {
+            occupied += changes[offset]
+            if (offset < span && occupied == 0) {
+                if (gapStart < 0) gapStart = offset
+            } else if (gapStart >= 0) {
+                val lastStart = offset - durationMinutes
+                if (gapStart <= lastStart) {
+                    add(gapStart)
+                    if (result.size == limit) return result
+                    // O primeiro ponto da grade estritamente depois do início
+                    // exato evita duplicatas quando o intervalo começa na grade.
+                    val gridStart = (gapStart / 30 + 1) * 30
+                    for (gridOffset in gridStart..lastStart step 30) {
+                        add(gridOffset)
+                        if (result.size == limit) return result
+                    }
+                }
+                gapStart = -1
+            }
         }
         return result
     }
