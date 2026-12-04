@@ -71,6 +71,7 @@ jobs:
           script: bash scripts/testar-validacao-final-android.sh
 
       - name: Confirmar que o teste Android realmente executou e passou
+        id: teste_android
         shell: bash
         run: python3 scripts/verificar-testes-android.py ci-resultados
 
@@ -86,4 +87,16 @@ jobs:
             psicoagenda-cripto-emulador.log
           if-no-files-found: warn
           retention-days: 14
-
+      - name: Resumo de validação Android
+        if: always()
+        env:
+          TESTES_ANDROID: ${{ steps.teste_android.outcome }}
+        run: |
+          {
+            echo '## PsicoAgenda: validação em emulador'
+            echo '- Abrange cofre, backup, privacidade, agenda e sincronização coberta pela suíte.'
+            echo '- Os dados são fictícios. Nenhum APK é distribuído neste workflow.'
+            echo '- A validação em aparelhos físicos continua separada.'
+            echo '- Abra Artifacts nesta execução para ver os relatórios e logs.'
+            printf '\nValidação dos resultados: **%s**\n' "$TESTES_ANDROID"
+          } >> "$GITHUB_STEP_SUMMARY"
