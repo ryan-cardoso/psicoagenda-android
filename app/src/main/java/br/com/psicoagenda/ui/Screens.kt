@@ -35,6 +35,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -340,6 +343,92 @@ private fun HomeScreen(
     }
 }
 
+internal class AgendaLayoutPreference(context: android.content.Context) {
+    private val preferences = context.getSharedPreferences("psicoagenda_appearance", android.content.Context.MODE_PRIVATE)
+    fun isEditorial(): Boolean = preferences.getBoolean("agenda_editorial", false)
+    fun selectEditorial(enabled: Boolean) {
+        preferences.edit().putBoolean("agenda_editorial", enabled).apply()
+    }
+}
+
+@Composable
+private fun AgendaLayoutChoice(editorial: Boolean, onSelect: (Boolean) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.horizontalScroll(rememberScrollState())) {
+        FilterChip(selected = !editorial, onClick = { onSelect(false) }, label = { Text("Agenda clássica") })
+        FilterChip(selected = editorial, onClick = { onSelect(true) }, label = { Text("Agenda editorial") })
+    }
+}
+
+private val EditorialDate = DateTimeFormatter.ofPattern("EEEE, dd 'de' MMMM", PT)
+private val EditorialDay = DateTimeFormatter.ofPattern("dd/MM/yyyy", PT)
+
+@Composable
+internal fun EditorialWeekStrip(selected: LocalDate, onSelect: (LocalDate) -> Unit) {
+    val monday = selected.with(DayOfWeek.MONDAY)
+    Row(Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        (0L..6L).forEach { offset ->
+            val day = monday.plusDays(offset)
+            val active = selected == day
+            val foreground = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+            FilterChip(
+                selected = active, onClick = { onSelect(day) },
+                label = { Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(min = 36.dp)) {
+                    Text(day.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, PT).take(3).replaceFirstChar { it.titlecase(PT) },
+                        style = MaterialTheme.typography.labelMedium, color = foreground)
+                    Text(day.dayOfMonth.toString().padStart(2, '0'),
+                        style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Serif, color = foreground)
+                } },
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary),
+                modifier = Modifier.heightIn(min = 58.dp).semantics { contentDescription = "Dia ${day.format(EditorialDay)}" }
+            )
+        }
+    }
+}
+
+@Composable
+private fun EditorialAgendaTheme(content: @Composable () -> Unit) {
+    // Respect dark mode and zoom; change only the agenda surface, not the rest of the app.
+    val old = MaterialTheme.colorScheme
+    val scheme = if (Appearance.dark) old.copy(
+        primary = Color(0xFFF0B9D7), onPrimary = Color(0xFF402235),
+        surface = Color(0xFF291F25), onSurface = Color(0xFFF7EAF0),
+        surfaceVariant = Color(0xFF3F3039), onSurfaceVariant = Color(0xFFE0CDD6),
+        background = Color(0xFF21191F), outline = Color(0xFFA6909E), outlineVariant = Color(0xFF58444F),
+    ) else old.copy(
+        primary = Color(0xFF58384E), onPrimary = Color.White,
+        surface = Color(0xFFFFFAF4), onSurface = Color(0xFF382539),
+        surfaceVariant = Color(0xFFF1E5E9), onSurfaceVariant = Color(0xFF625265),
+        background = Color(0xFFF7EEE5), outline = Color(0xFF826C7F), outlineVariant = Color(0xFFDBCBD2),
+    )
+    MaterialTheme(colorScheme = scheme) { content() }
+}
+
+@Composable
+private fun EditorialStateLabel(status: String) {
+    val strong = status in setOf("REALIZADO", "CONFIRMADO")
+    val attention = status in setOf("FALTOU", "CANCELADO", "PENDENTE")
+    val bg = when {
+        Appearance.dark && strong -> Color(0xFF284536)
+        Appearance.dark && attention -> Color(0xFF573C25)
+        strong -> Color(0xFFE1EAD9)
+        attention -> Color(0xFFF4E4CC)
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val fg = when {
+        Appearance.dark && strong -> Color(0xFFC8E8D0)
+        Appearance.dark && attention -> Color(0xFFFFDDAC)
+        strong -> Color(0xFF2C5139)
+        attention -> Color(0xFF624317)
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Surface(color = bg, shape = MaterialTheme.shapes.small) {
+        Text(status.lowercase().replaceFirstChar { it.titlecase(PT) }, color = fg,
+            style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp))
+    }
+}
+
 @Composable
 private fun AgendaScreen(
     patients: List<PatientEntity>, appts: List<AppointmentEntity>, payments: List<PaymentEntity>,
@@ -347,10 +436,13 @@ private fun AgendaScreen(
 ) {
     var dateText by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var agendaMode by rememberSaveable { mutableStateOf("SEMANA") }
+    val context = LocalContext.current
+    val layout = remember(context) { AgendaLayoutPreference(context) }
+    var editorial by remember(layout) { mutableStateOf(layout.isEditorial()) }
     val selected = LocalDate.parse(dateText)
     val firstOfWeek = selected.with(DayOfWeek.MONDAY)
-    val rangeStart = if (agendaMode == "SEMANA") firstOfWeek else selected
-    val rangeEnd = if (agendaMode == "SEMANA") firstOfWeek.plusDays(6) else selected
+    val rangeStart = if (!editorial && agendaMode == "SEMANA") firstOfWeek else selected
+    val rangeEnd = if (!editorial && agendaMode == "SEMANA") firstOfWeek.plusDays(6) else selected
     val dayAppointments = appts.filter { it.date >= rangeStart.toString() && it.date <= rangeEnd.toString() }
         .sortedWith(compareBy<AppointmentEntity> { it.date }.thenBy { it.time })
     val dayBlocks = blocks.filter { it.date >= rangeStart.toString() && it.date <= rangeEnd.toString() }
@@ -360,23 +452,37 @@ private fun AgendaScreen(
     var showAppointmentForm by remember { mutableStateOf(false) }
     var showBlockForm by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf<String?>(null) }
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+    val schedule: @Composable () -> Unit = {
+    LazyColumn(modifier = if (editorial) Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+        else Modifier, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { ContentTitle("Agenda", "Dia, semana e mês; histórico sempre disponível") }
-                IconButton(onClick = { dateText = when (agendaMode) {
+                Column(Modifier.weight(1f)) {
+                    if (editorial) {
+                        Text("Agenda editorial", style = MaterialTheme.typography.headlineSmall,
+                            fontFamily = FontFamily.Serif, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Toque em um dia para ver os horários.", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else ContentTitle("Agenda", "Dia, semana e mês; histórico sempre disponível")
+                }
+                IconButton(onClick = { dateText = when (if (editorial) "SEMANA" else agendaMode) {
                     "MES" -> selected.minusMonths(1).toString()
                     "DIA" -> selected.minusDays(1).toString()
                     else -> selected.minusWeeks(1).toString()
                 } }) { Icon(Icons.Outlined.ChevronLeft, contentDescription = "Anterior") }
-                IconButton(onClick = { dateText = when (agendaMode) {
+                IconButton(onClick = { dateText = when (if (editorial) "SEMANA" else agendaMode) {
                     "MES" -> selected.plusMonths(1).toString()
                     "DIA" -> selected.plusDays(1).toString()
                     else -> selected.plusWeeks(1).toString()
                 } }) { Icon(Icons.Outlined.ChevronRight, contentDescription = "Próximo") }
             }
         }
-        item {
+        item { AgendaLayoutChoice(editorial) { enabled ->
+            layout.selectEditorial(enabled)
+            editorial = enabled
+        } }
+        if (editorial) item { EditorialWeekStrip(selected) { dateText = it.toString() } }
+        if (!editorial) item {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("DIA" to "Dia", "SEMANA" to "Semana", "MES" to "Mês").forEach { (key, label) ->
                     FilterChip(selected = agendaMode == key, onClick = { agendaMode = key },
@@ -384,7 +490,7 @@ private fun AgendaScreen(
                 }
             }
         }
-        if (agendaMode == "SEMANA") item {
+        if (!editorial && agendaMode == "SEMANA") item {
             Row(Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 (0L..6L).forEach { offset ->
@@ -396,7 +502,7 @@ private fun AgendaScreen(
                 }
             }
         }
-        if (agendaMode == "MES") item {
+        if (!editorial && agendaMode == "MES") item {
             val startOfMonth = selected.withDayOfMonth(1)
             val gridStart = startOfMonth.minusDays((startOfMonth.dayOfWeek.value - 1).toLong())
             val counts = appts.filter { it.status != "CANCELADO" && it.status != "REMARCADO" }
@@ -447,15 +553,50 @@ private fun AgendaScreen(
                 OutlinedButton(onClick = { showBlockForm = true }, modifier = Modifier.weight(1f)) { Text("Bloquear horário") }
             }
         }
-        item { Text("${shortDate(rangeStart)} a ${shortDate(rangeEnd)} · ${dayAppointments.size} consulta(s)", fontWeight = FontWeight.SemiBold) }
-        if (dayAppointments.isEmpty() && dayBlocks.isEmpty()) item { EmptyState("Nenhum compromisso", "Os horários desse dia estão livres.") }
-        items(dayAppointments, key = { it.id }) { item ->
-            AppointmentItem(item, names[item.patientId]?.name ?: "Paciente", paidByAppointment[item.id] ?: 0L,
-                names[item.patientId]?.colorArgb ?: 0xFF5967A8) { details = item.id }
+        item {
+            if (editorial) {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Text(selected.format(EditorialDate).replaceFirstChar { it.titlecase(PT) },
+                        fontFamily = FontFamily.Serif, style = MaterialTheme.typography.headlineSmall)
+                    Text("${dayAppointments.size} consulta(s) · ${dayBlocks.size} bloqueio(s)",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else Text("${shortDate(rangeStart)} a ${shortDate(rangeEnd)} · ${dayAppointments.size} consulta(s)", fontWeight = FontWeight.SemiBold)
         }
-        items(dayBlocks, key = { it.id }) { block ->
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF1E6))) {
-                Text("🔒 ${shortDate(LocalDate.parse(block.date))} ${block.startTime} · ${block.reason} (${block.durationMinutes} min)", Modifier.padding(15.dp), fontSize = 13.sp)
+        if (dayAppointments.isEmpty() && dayBlocks.isEmpty()) item { EmptyState("Nenhum compromisso", "Não há consultas nem bloqueios no período mostrado.") }
+        if (editorial) {
+            val entries = (dayAppointments.map { Triple(it.time, it, null as TimeBlockEntity?) } +
+                dayBlocks.map { Triple(it.startTime, null as AppointmentEntity?, it) }).sortedBy { it.first }
+            items(entries, key = { (_, appointment, block) -> appointment?.let { "a:${it.id}" } ?: "b:${block?.id}" }) { (time, appointment, block) ->
+                val name = appointment?.let { names[it.patientId]?.name ?: "Paciente" } ?: "Horário bloqueado"
+                val line = appointment?.let { "${it.durationMinutes} min" } ?: block?.let { "${it.reason} · ${it.durationMinutes} min" }.orEmpty()
+                Surface(modifier = Modifier.fillMaxWidth().then(
+                    if (appointment == null) Modifier else Modifier.clickable { details = appointment.id }
+                ), color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.medium) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                            Text(time, fontFamily = FontFamily.Serif, style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary)
+                            Text(name, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                            Text(line, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            EditorialStateLabel(appointment?.status ?: "BLOQUEADO")
+                        }
+                    }
+                }
+            }
+        } else {
+            items(dayAppointments, key = { it.id }) { item ->
+                AppointmentItem(item, names[item.patientId]?.name ?: "Paciente", paidByAppointment[item.id] ?: 0L,
+                    names[item.patientId]?.colorArgb ?: 0xFF5967A8) { details = item.id }
+            }
+            items(dayBlocks, key = { it.id }) { block ->
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF1E6))) {
+                    Text("🔒 ${shortDate(LocalDate.parse(block.date))} ${block.startTime} · ${block.reason} (${block.durationMinutes} min)", Modifier.padding(15.dp), fontSize = 13.sp)
+                }
             }
         }
         item {
@@ -463,6 +604,8 @@ private fun AgendaScreen(
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+    }
+    if (editorial) EditorialAgendaTheme(schedule) else schedule()
     if (showAppointmentForm) {
         AppointmentFormDialog(patients.filter { !it.archived }, selected, vm, onDismiss = { showAppointmentForm = false })
     }
@@ -597,3 +740,4 @@ private fun FinanceScreen(
         AppointmentDetailDialog(appt, nameById[appt.patientId]?.name ?: "Paciente", perAppointment[appt.id] ?: 0L, vm) { selected = null }
     }
 }
+
