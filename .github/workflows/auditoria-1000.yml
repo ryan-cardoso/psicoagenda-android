@@ -1,0 +1,33 @@
+name: Mil baterias - psicoagenda-android
+on:
+  push:
+    branches: [qa/psico-1000-baterias]
+permissions:
+  contents: read
+jobs:
+  auditoria:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: |
+          mvn -B -f qa/toolchain.xml dependency:copy-dependencies -DoutputDirectory="$PWD/qa-jars"
+      - name: Rodar as 1.000 baterias
+        shell: bash
+        run: |
+          mapfile -t sources < <(find app/src/main/java/br/com/psicoagenda -type f \( -name 'Rules.kt' -o -name 'FinancialRules.kt' -o -name 'BackupDigest.kt' -o -name 'AutoBackupCadence.kt' -o -name 'LocalBackupSelector.kt' -o -name 'ReminderTime.kt' -o -name 'ReminderPlan.kt' \) | sort)
+          test "${#sources[@]}" -eq 7
+          java -cp 'qa-jars/*' org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -jvm-target 17 -classpath qa-jars/kotlin-stdlib-2.2.21.jar -d qa-out "${sources[@]}" qa/Battery.kt
+          java -cp "qa-out:qa-jars/kotlin-stdlib-2.2.21.jar" pra.qa.BatteryKt resultado-1000.json
+          python -c 'import json; d=json.load(open("resultado-1000.json")); assert len(d)==1000; assert all(x["status"]=="passou" for x in d)'
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultado-psico
+          path: resultado-1000.json
