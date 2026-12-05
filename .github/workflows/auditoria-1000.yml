@@ -2,6 +2,7 @@ name: Mil baterias - psicoagenda-android
 on:
   push:
     branches: [qa/psico-1000-baterias]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

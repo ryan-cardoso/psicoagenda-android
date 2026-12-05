@@ -14,12 +14,23 @@ internal data class ClosingCharge(
 )
 internal data class ClosingReceipt(val appointmentId: String, val date: LocalDate, val cents: Long)
 
+/** Monetary input is non-negative; cap totals before addition rather than wrapping. */
+internal inline fun <T> Iterable<T>.sumMoney(amount: (T) -> Long): Long {
+    var total = 0L
+    for (row in this) {
+        val next = amount(row).coerceAtLeast(0L)
+        if (next > Long.MAX_VALUE - total) return Long.MAX_VALUE
+        total += next
+    }
+    return total
+}
+
 object FinancialRules {
     internal fun closing(month: YearMonth, charges: List<ClosingCharge>,
                          receipts: List<ClosingReceipt>): FinancialSummary {
         val range = month.atDay(1) to month.atEndOfMonth()
         val paidAtClose = receipts.filter { it.date <= range.second }
-            .groupBy { it.appointmentId }.mapValues { (_, rows) -> rows.sumOf { it.cents } }
+            .groupBy { it.appointmentId }.mapValues { (_, rows) -> rows.sumMoney { it.cents } }
         return summarize(range, charges.map {
             FinancialCharge(it.date, it.feeCents, paidAtClose[it.id] ?: 0L, it.status, it.chargeNoShow)
         }, receipts.map { FinancialReceipt(it.date, it.cents) })
@@ -47,11 +58,11 @@ object FinancialRules {
         fun contains(date: LocalDate) = date >= range.first && date <= range.second
         val relevant = charges.filter { contains(it.date) }
         fun due(c: FinancialCharge) = c.status == "REALIZADO" || (c.status == "FALTOU" && c.chargeNoShow)
-        fun balance(c: FinancialCharge) = (c.feeCents - c.paidCents).coerceAtLeast(0L)
+        fun balance(c: FinancialCharge) = (c.feeCents.coerceAtLeast(0L) - c.paidCents.coerceAtLeast(0L)).coerceAtLeast(0L)
         return FinancialSummary(
-            receipts.filter { contains(it.date) }.sumOf { it.cents },
-            relevant.filter { due(it) || it.status in setOf("AGENDADO", "CONFIRMADO", "PENDENTE") }.sumOf { balance(it) },
-            relevant.filter { due(it) }.sumOf { balance(it) }
+            receipts.filter { contains(it.date) }.sumMoney { it.cents },
+            relevant.filter { due(it) || it.status in setOf("AGENDADO", "CONFIRMADO", "PENDENTE") }.sumMoney { balance(it) },
+            relevant.filter { due(it) }.sumMoney { balance(it) }
         )
     }
 }

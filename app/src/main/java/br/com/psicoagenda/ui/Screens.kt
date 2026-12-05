@@ -48,6 +48,7 @@ import br.com.psicoagenda.data.PatientEntity
 import br.com.psicoagenda.data.PaymentEntity
 import br.com.psicoagenda.data.TimeBlockEntity
 import br.com.psicoagenda.domain.MoneyRules
+import br.com.psicoagenda.domain.sumMoney
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -59,7 +60,7 @@ private val PT = Locale.forLanguageTag("pt-BR")
 private val DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy", PT)
 private val MONTH_FORMAT = DateTimeFormatter.ofPattern("MMMM 'de' yyyy", PT)
 fun shortDate(date: LocalDate): String = date.format(DATE_FORMAT)
-fun price(cents: Long): String = MoneyRules.formatCents(cents)
+fun price(cents: Long): String = if (cents == Long.MAX_VALUE) "≥ ${MoneyRules.formatCents(cents)}" else MoneyRules.formatCents(cents)
 fun moneyInput(cents: Long): String = java.math.BigDecimal.valueOf(cents, 2).toPlainString()
 
 private enum class Page(val title: String) {
@@ -310,10 +311,10 @@ private fun HomeScreen(
     val today = appts.filter { it.date == now.toString() &&
         it.status in br.com.psicoagenda.data.AppRepository.OCCUPIED_STATUSES }.sortedBy { it.time }
     val month = YearMonth.from(now)
-    val thisMonthPayments = payments.filter { YearMonth.parse(it.paidOn.take(7)) == month }.sumOf { it.amountCents }
+    val thisMonthPayments = payments.filter { YearMonth.parse(it.paidOn.take(7)) == month }.sumMoney { it.amountCents }
     val thisMonthDone = appts.count { YearMonth.parse(it.date.take(7)) == month && it.status == "REALIZADO" }
     val names = patients.associateBy { it.id }
-    val paidByAppointment = payments.groupBy { it.appointmentId }.mapValues { (_, ps) -> ps.sumOf { it.amountCents } }
+    val paidByAppointment = payments.groupBy { it.appointmentId }.mapValues { (_, ps) -> ps.sumMoney { it.amountCents } }
     var details by remember { mutableStateOf<String?>(null) }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { ContentTitle("Olá!", "${Appearance.professionalName} · Agenda de ${shortDate(now)}") }
@@ -448,7 +449,7 @@ private fun AgendaScreen(
     val dayBlocks = blocks.filter { it.date >= rangeStart.toString() && it.date <= rangeEnd.toString() }
         .sortedWith(compareBy<TimeBlockEntity> { it.date }.thenBy { it.startTime })
     val names = patients.associateBy { it.id }
-    val paidByAppointment = payments.groupBy { it.appointmentId }.mapValues { (_, ps) -> ps.sumOf { it.amountCents } }
+    val paidByAppointment = payments.groupBy { it.appointmentId }.mapValues { (_, ps) -> ps.sumMoney { it.amountCents } }
     var showAppointmentForm by remember { mutableStateOf(false) }
     var showBlockForm by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf<String?>(null) }
@@ -687,7 +688,7 @@ private fun FinanceScreen(
     val range = br.com.psicoagenda.domain.FinancialRules.range(anchor, period)
     val monthlyAppointments = appts.filter { it.date >= range.first.toString() && it.date <= range.second.toString() }
     val completed = monthlyAppointments.filter { it.status == "REALIZADO" }
-    val perAppointment = payments.groupBy { it.appointmentId }.mapValues { (_, ps) -> ps.sumOf { it.amountCents } }
+    val perAppointment = payments.groupBy { it.appointmentId }.mapValues { (_, ps) -> ps.sumMoney { it.amountCents } }
     val summary = br.com.psicoagenda.domain.FinancialRules.summarize(range,
         appts.map { br.com.psicoagenda.domain.FinancialCharge(LocalDate.parse(it.date), it.feeCents,
             perAppointment[it.id] ?: 0L, it.status, it.chargeNoShow) },
