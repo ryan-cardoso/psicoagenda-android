@@ -1,0 +1,37 @@
+name: 100 mil testes - psicoagenda-android
+on:
+  push:
+    branches: [qa/psico-100k-testes]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  estresse:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      TZ: America/Bahia
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: mvn -B -f qa/toolchain.xml dependency:copy-dependencies -DoutputDirectory="$PWD/qa-jars"
+      - name: Executar 100 mil casos locais fictícios
+        shell: bash
+        run: |
+          mapfile -t sources < <(find app/src/main/java/br/com/psicoagenda -type f \( -name 'Rules.kt' -o -name 'FinancialRules.kt' -o -name 'BackupDigest.kt' -o -name 'AutoBackupCadence.kt' -o -name 'LocalBackupSelector.kt' -o -name 'ReminderTime.kt' -o -name 'ReminderPlan.kt' \) | sort)
+          test "${#sources[@]}" -eq 7
+          java -cp 'qa-jars/*' org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -jvm-target 17 -classpath 'qa-jars/kotlin-stdlib-2.2.21.jar' -d qa-out "${sources[@]}" qa/100k/Stress100k.kt
+          java -Xmx512m -cp 'qa-out:qa-jars/kotlin-stdlib-2.2.21.jar' pra.qa.Stress100kKt resultado-ci.tsv | tee resumo-ci.tsv
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resultado-100k-psico
+          path: |
+            resultado-ci.*
+            resumo-ci.tsv
+            casos-ci.json
