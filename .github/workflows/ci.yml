@@ -1,0 +1,121 @@
+name: PsicoAgenda - CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: psicoagenda-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compilar-e-verificar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Obter o projeto
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Preparar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Preparar Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Instalar Android SDK 36 e build-tools 36.0.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(find "${ANDROID_HOME}/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -Vr | head -n1)"
+          test -n "$SDKMANAGER"
+          "$SDKMANAGER" --version
+          "$SDKMANAGER" --install 'platforms;android-36' 'build-tools;36.0.0'
+
+      - name: Testes dos verificadores de APK (sem Android SDK)
+        run: python3 -m unittest discover -s scripts/tests -p 'test_*.py' -v
+
+      - name: Compilar aplicativo, testes JVM e lint (debug)
+        id: build_debug
+        shell: bash
+        run: |
+          set -o pipefail
+          # Room exporta o esquema compartilhado; compilar variantes em sequência evita escrita concorrente.
+          gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:lintDebug :app:assembleDebug 2>&1 | tee psicoagenda-build.log
+
+      - name: Compilar aplicativo, testes JVM e lint (release)
+        id: build_release
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle --no-daemon --stacktrace :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease 2>&1 | tee -a psicoagenda-build.log
+
+      - name: Conferir zero permissão INTERNET no APK de testes
+        run: python3 scripts/verificar-permissoes-apk.py app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Conferir zero permissão INTERNET no APK de release
+        run: python3 scripts/verificar-permissoes-apk.py app/build/outputs/apk/release/app-release-unsigned.apk --release
+
+      - name: Gerar somas SHA-256 dos APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd app/build/outputs/apk/debug && sha256sum app-debug.apk > SHA256SUMS.txt)
+          (cd app/build/outputs/apk/release && sha256sum app-release-unsigned.apk > SHA256SUMS.txt)
+
+      - name: Disponibilizar APK de testes
+        uses: actions/upload-artifact@v4
+        with:
+          name: PsicoAgenda-APK-TESTES
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/SHA256SUMS.txt
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Disponibilizar APK de release sem assinatura
+        uses: actions/upload-artifact@v4
+        with:
+          name: PsicoAgenda-APK-RELEASE-NAO-ASSINADO
+          path: |
+            app/build/outputs/apk/release/app-release-unsigned.apk
+            app/build/outputs/apk/release/SHA256SUMS.txt
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Disponibilizar diagnóstico sem alterar o repositório
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PsicoAgenda-Diagnostico
+          path: |
+            psicoagenda-build.log
+            app/build/reports/lint-results-*
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Resumo da execução
+        if: always()
+        env:
+          COMPILACAO_DEBUG: ${{ steps.build_debug.outcome }}
+          COMPILACAO_RELEASE: ${{ steps.build_release.outcome }}
+        run: |
+          {
+            echo '## PsicoAgenda CI'
+            echo "- Compilação, testes JVM e lint (debug): **${COMPILACAO_DEBUG}**"
+            echo "- Compilação, testes JVM e lint (release): **${COMPILACAO_RELEASE}**"
+            echo '- O verificador exige zero permissão INTERNET, allowBackup desativado e tráfego claro desativado no APK mesclado.'
+            echo '- Este workflow é somente de leitura: não commita, não publica e não altera o repositório.'
+            echo '- Aplicativo em validação: não inserir prontuários reais antes de testes em aparelho físico.'
+          } >> "$GITHUB_STEP_SUMMARY"

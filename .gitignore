@@ -26,3 +26,7 @@ local.properties
 *.zip
 .env
 .env.*
+
+# Exceção explícita: certificado PÚBLICO (somente o certificado X.509, sem chave
+# privada) da assinatura do APK, mantido versionado em docs/ para conferência.
+!docs/ASSINATURA_PUBLICA.pem

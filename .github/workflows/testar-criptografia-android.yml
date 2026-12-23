@@ -22,8 +22,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     steps:
-      - name: Obter projeto privado
+      - name: Obter o projeto
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Preparar Java 17
         uses: actions/setup-java@v4

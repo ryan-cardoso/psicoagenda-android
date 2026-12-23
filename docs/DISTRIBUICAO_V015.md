@@ -20,8 +20,8 @@ O commit posterior deste relatório/documentação e do pequeno ajuste do utilit
 
 ## Evidências
 
-- Compilação, testes JVM, lint debug/release e pacote de distribuição: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43223979087
-- Integração real Room/SQLCipher e interface em dois layouts emulados: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43223979359
+- Compilação, testes JVM, lint debug/release e pacote de distribuição: https://github.com/ryan-cardoso/psicoagenda-android/actions/runs/43223979087
+- Integração real Room/SQLCipher e interface em dois layouts emulados: https://github.com/ryan-cardoso/psicoagenda-android/actions/runs/43223979359
 - Metadados conferidos no arquivo entregue: [APK_V015_VERIFICADO.json](APK_V015_VERIFICADO.json).
 - Identidade de atualização e recuperação: [ASSINATURA_APK.md](ASSINATURA_APK.md).
 

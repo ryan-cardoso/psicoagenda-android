@@ -1,6 +1,6 @@
 # Revisão de conclusão funcional — 12/11/2026
 
-Repositório privado: https://github.com/praimoshutsik/psicoagenda-android
+Repositório privado: https://github.com/ryan-cardoso/psicoagenda-android
 
 ## Alterações
 
@@ -29,9 +29,9 @@ Código Android validado: `e9f8d625f12625802e44d647c603f7220fa992e5`. A atualiza
 | XML de recursos e YAML dos três workflows | Válidos |
 | Novo fluxo de assinatura release | YAML verificado; execução e assinatura ainda não realizadas |
 
-Compilação/lint/artefato: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43208342475
+Compilação/lint/artefato: https://github.com/ryan-cardoso/psicoagenda-android/actions/runs/43208342475
 
-Testes instrumentados: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43208342299
+Testes instrumentados: https://github.com/ryan-cardoso/psicoagenda-android/actions/runs/43208342299
 
 Os sete cenários executados foram:
 

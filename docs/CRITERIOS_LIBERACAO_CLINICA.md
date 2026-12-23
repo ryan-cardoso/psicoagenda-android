@@ -11,11 +11,11 @@ O aplicativo armazena dados de saúde sensíveis. Uma compilação verde ou crip
 - [x] Proteção de tela FLAG_SECURE verificada em emulador.
 - [x] Cópia local requer cofre aberto e Android Keystore.
 - [x] Bloqueio após cinco minutos utiliza contador monotônico (regras testadas).
-- [x] Recuperação do backup .psa em **banco SQLCipher com outra chave** no emulador Android, sem aceitar senha incorreta nem alterar o banco antes da restauração. Execução: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43190351097
-- [x] Tratamento de sessão antiga e metadados de transferência testado no JVM; rollback de conflito entre consultas confirmado em banco Room/SQLCipher de emulador Android, sem gravação parcial. Execução: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43195577340
-- [x] Lembretes cifrados reagendados pelo AlarmManager com o cofre bloqueado; teste de adulteração de plano e aviso sem dados clínicos e oculto na tela de bloqueio. Execução Android: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43198980351
+- [x] Recuperação do backup .psa em **banco SQLCipher com outra chave** no emulador Android, sem aceitar senha incorreta nem alterar o banco antes da restauração. Execução: https://github.com/ryan-cardoso/psicoagenda-android/actions/runs/43190351097
+- [x] Tratamento de sessão antiga e metadados de transferência testado no JVM; rollback de conflito entre consultas confirmado em banco Room/SQLCipher de emulador Android, sem gravação parcial. Execução: https://github.com/ryan-cardoso/psicoagenda-android/actions/runs/43195577340
+- [x] Lembretes cifrados reagendados pelo AlarmManager com o cofre bloqueado; teste de adulteração de plano e aviso sem dados clínicos e oculto na tela de bloqueio. Execução Android: https://github.com/ryan-cardoso/psicoagenda-android/actions/runs/43198980351
 - [ ] Reinicialização física e entrega real da notificação no horário desejado, em tablet e celular.
-- [x] Simulação de configuração biométrica inválida com desbloqueio posterior pela senha principal e bloqueio ao iniciar nova Activity, no Android emulado. Execução: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43202280759
+- [x] Simulação de configuração biométrica inválida com desbloqueio posterior pela senha principal e bloqueio ao iniciar nova Activity, no Android emulado. Execução: https://github.com/ryan-cardoso/psicoagenda-android/actions/runs/43202280759
 - [ ] Testes completos de biometria forte em Android físico.
 
 ## Distribuição 0.15 RC1
@@ -33,7 +33,7 @@ Evidências e limites: [DISTRIBUICAO_V015.md](DISTRIBUICAO_V015.md). A assinatur
 - [x] Compilação, testes JVM, lint sem erros e inspeção das permissões do APK debug.
 - [x] Sete testes instrumentados aprovados, zero falhas e zero ignorados na revisão `e9f8d625f12625802e44d647c603f7220fa992e5`.
 
-Evidências: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43208342475 e https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43208342299.
+Evidências: https://github.com/ryan-cardoso/psicoagenda-android/actions/runs/43208342475 e https://github.com/ryan-cardoso/psicoagenda-android/actions/runs/43208342299.
 
 Esta evidência não conclui os testes físicos abaixo nem a assinatura permanente. O fluxo manual de release foi preparado, mas ainda não executado. Relatório: [REVISAO_V014.md](REVISAO_V014.md).
 

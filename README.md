@@ -25,7 +25,7 @@ Sincronização é manual, em ambos os sentidos, entre aparelhos próximos. Não
 
 ## Validação e APK
 
-- `importar-e-compilar.yml`: testes JVM e lint de debug/release, APKs de ambas as variantes e inspeção de permissões efetivas. O release é preparado para assinatura privada fora do GitHub.
+- `ci.yml`: testes JVM e lint de debug/release, APKs de ambas as variantes e inspeção de permissões efetivas (zero INTERNET). Executa somente com permissão de leitura: não commita nem publica nada; o release sem assinatura sai como artifact para assinatura privada fora do GitHub.
 - `testar-criptografia-android.yml`: integração em emulador Android 35 para cofre, backup, privacidade, agenda e transações de sincronização. Exige os testes esperados e recusa falhas/ignorados.
 - `compilar-apk-final.yml`: **manual**, repete os testes instrumentados, testes JVM e lint release antes de assinar. Precisa de chave permanente fornecida pelo proprietário; não cria nem altera segredos automaticamente. Gera artefato privado, sem publicar release ou instalar em aparelhos.
 

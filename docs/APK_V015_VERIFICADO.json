@@ -19,8 +19,8 @@
     "lib/x86_64/libsqlcipher.so"
   ],
   "validated_source_commit": "bf5648ccf6f537093ef01f6414c81ffa26905ed5",
-  "build_run": "https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43223979087",
-  "android_test_run": "https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43223979359",
+  "build_run": "https://github.com/ryan-cardoso/psicoagenda-android/actions/runs/43223979087",
+  "android_test_run": "https://github.com/ryan-cardoso/psicoagenda-android/actions/runs/43223979359",
   "android_executions_passed": 9,
   "android_failures": 0,
   "android_skipped": 0,

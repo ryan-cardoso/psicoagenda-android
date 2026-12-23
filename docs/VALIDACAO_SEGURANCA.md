@@ -6,9 +6,9 @@ Ele não é uma certificação de segurança ou uma autorização para uso com p
 ## Resultados verificados
 
 - **Compilação Android e testes unitários:** sucesso, incluindo verificação das permissões do APK.
-  Execução: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43136693360
+  Execução: https://github.com/ryan-cardoso/psicoagenda-android/actions/runs/43136693360
 - **Testes instrumentados em emulador Android 35:** sucesso, 2 testes executados, zero falhas, zero ignorados.
-  Execução: https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43136694276
+  Execução: https://github.com/ryan-cardoso/psicoagenda-android/actions/runs/43136694276
 
 ### O que o emulador testou
 
@@ -38,8 +38,8 @@ Ele não é uma certificação de segurança ou uma autorização para uso com p
 
 ## Revisão adicional — restauração portátil entre chaves independentes
 
-- **Compilação Android e teste unitário:** sucesso. https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43190297857
-- **Teste instrumentado Android 35:** sucesso; **3 testes executados, 0 falhas, 0 ignorados**. https://github.com/praimoshutsik/psicoagenda-android/actions/runs/43190351097
+- **Compilação Android e teste unitário:** sucesso. https://github.com/ryan-cardoso/psicoagenda-android/actions/runs/43190297857
+- **Teste instrumentado Android 35:** sucesso; **3 testes executados, 0 falhas, 0 ignorados**. https://github.com/ryan-cardoso/psicoagenda-android/actions/runs/43190351097
 - O teste `portableBackupRestoresUnderDifferentSqlCipherKey` criou dois bancos SQLCipher isolados, cada um com chave aleatória distinta, exportou backup portátil do primeiro e restaurou o conteúdo no segundo. Confirmou que a senha errada não modificou o destino e que os dados permaneceram cifrados após fechar e reabrir o banco de destino.
 - Adicionada orientação na tela Configurações para guardar a senha de backup separadamente e confirmar a restauração antes de apagar o aparelho antigo.
 - **Limitação:** dois bancos independentes no mesmo emulador não equivalem à transferência Nearby nem à recuperação em aparelhos Android físicos. Essas validações continuam pendentes.
