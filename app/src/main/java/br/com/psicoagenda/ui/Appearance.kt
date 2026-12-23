@@ -22,6 +22,7 @@ object Appearance {
     var initialized by mutableStateOf(false)
     var dark by mutableStateOf(false)
     var accentArgb by mutableLongStateOf(0xFF5967A8)
+    var paletteId by mutableStateOf(ThemePaletteId.INDIGO)
     var zoom by mutableFloatStateOf(1f)
     var professionalName by mutableStateOf("Meu consultório")
     var background by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
@@ -32,6 +33,8 @@ object Appearance {
         val p = context.getSharedPreferences("psicoagenda_appearance", Context.MODE_PRIVATE)
         dark = p.getBoolean("dark", false)
         accentArgb = p.getLong("accent", 0xFF5967A8)
+        // Instalações antigas não têm a chave "palette": caem no padrão Índigo.
+        paletteId = ThemePaletteId.fromStored(p.getString("palette", null))
         zoom = p.getFloat("zoom", 1f)
         professionalName = p.getString("professional", "Meu consultório") ?: "Meu consultório"
         // A tela de desbloqueio tambem usa o tema. Nessa fase a chave nao esta
@@ -56,6 +59,7 @@ object Appearance {
     fun save(context: Context) {
         context.getSharedPreferences("psicoagenda_appearance", Context.MODE_PRIVATE).edit()
             .putBoolean("dark", dark).putLong("accent", accentArgb)
+            .putString("palette", paletteId.storedId)
             .putFloat("zoom", zoom).putString("professional", professionalName).apply()
     }
     fun saveImage(context: Context, kind: String, bytes: ByteArray) {
@@ -84,17 +88,40 @@ fun PsicoAgendaTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
     SideEffect { Appearance.load(context) }
     val accent = Color(Appearance.accentArgb.toInt())
-    val scheme = if (Appearance.dark) darkColorScheme(
-        primary = accent, primaryContainer = Color(0xFF343A5A), secondary = Color(0xFFAFB9DB),
-        surface = Color(0xFF191C28), background = Color(0xFF10131D)
-    ) else lightColorScheme(
-        primary = accent, onPrimary = Color.White,
-        primaryContainer = Color(0xFFE4E8FA), onPrimaryContainer = Color(0xFF293265),
-        secondary = Color(0xFF647099), background = Color(0xFFF4F5FA),
-        onBackground = Color(0xFF24283A), surface = Color.White,
-        onSurface = Color(0xFF24283A), surfaceVariant = Color(0xFFEDEFFA),
-        onSurfaceVariant = Color(0xFF626A80), error = Color(0xFFB94355)
-    )
+    // A paleta padrão (Índigo #5967A8) mantém exatamente o esquema anterior;
+    // "Verde-Petróleo" (#0F5C5C) é uma opção selecionável adicional.
+    val petrol = PetroleoPalette.schemeFor(Appearance.dark)
+    val scheme = when {
+        Appearance.paletteId == ThemePaletteId.PETROLEO -> if (Appearance.dark) darkColorScheme(
+            primary = Color(petrol.primary), onPrimary = Color(petrol.onPrimary),
+            primaryContainer = Color(petrol.primaryContainer), onPrimaryContainer = Color(petrol.onPrimaryContainer),
+            secondary = Color(petrol.secondary), background = Color(petrol.background),
+            onBackground = Color(petrol.onBackground), surface = Color(petrol.surface),
+            onSurface = Color(petrol.onSurface), surfaceVariant = Color(petrol.surfaceVariant),
+            onSurfaceVariant = Color(petrol.onSurfaceVariant), error = Color(petrol.error),
+            onError = Color(petrol.onError)
+        ) else lightColorScheme(
+            primary = Color(petrol.primary), onPrimary = Color(petrol.onPrimary),
+            primaryContainer = Color(petrol.primaryContainer), onPrimaryContainer = Color(petrol.onPrimaryContainer),
+            secondary = Color(petrol.secondary), background = Color(petrol.background),
+            onBackground = Color(petrol.onBackground), surface = Color(petrol.surface),
+            onSurface = Color(petrol.onSurface), surfaceVariant = Color(petrol.surfaceVariant),
+            onSurfaceVariant = Color(petrol.onSurfaceVariant), error = Color(petrol.error),
+            onError = Color(petrol.onError)
+        )
+        Appearance.dark -> darkColorScheme(
+            primary = accent, primaryContainer = Color(0xFF343A5A), secondary = Color(0xFFAFB9DB),
+            surface = Color(0xFF191C28), background = Color(0xFF10131D)
+        )
+        else -> lightColorScheme(
+            primary = accent, onPrimary = Color.White,
+            primaryContainer = Color(0xFFE4E8FA), onPrimaryContainer = Color(0xFF293265),
+            secondary = Color(0xFF647099), background = Color(0xFFF4F5FA),
+            onBackground = Color(0xFF24283A), surface = Color.White,
+            onSurface = Color(0xFF24283A), surfaceVariant = Color(0xFFEDEFFA),
+            onSurfaceVariant = Color(0xFF626A80), error = Color(0xFFB94355)
+        )
+    }
     val density = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale * Appearance.zoom)) {
         MaterialTheme(colorScheme = scheme) {

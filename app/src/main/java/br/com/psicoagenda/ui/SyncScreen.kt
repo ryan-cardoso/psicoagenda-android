@@ -202,7 +202,7 @@ private fun describeConflict(snapshot: Snapshot?, conflict: SyncConflict): Strin
     if (snapshot == null) return "Consultando..."
     val id = conflict.id
     return when (conflict.type) {
-        "patient" -> snapshot.patients.firstOrNull { it.id == id }?.let { "${it.name} · ${it.phone} · versão ${it.version}" }
+        "patient" -> snapshot.patients.firstOrNull { it.id == id }?.let { "${DiscreetSettings.nameFor(it.id, it.name)} · ${it.phone} · versão ${it.version}" }
         "appointment" -> snapshot.appointments.firstOrNull { it.id == id }?.let { "${it.date} ${it.time} · ${it.status} · versão ${it.version}" }
         "clinical" -> snapshot.notes.firstOrNull { it.id == id }?.let { "${it.date}, versão ${it.version}: ${it.content.take(120)}" }
         "payment" -> snapshot.payments.firstOrNull { it.id == id }?.let { "${it.paidOn} · ${price(it.amountCents)}" }

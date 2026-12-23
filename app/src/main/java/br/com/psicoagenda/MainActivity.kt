@@ -22,6 +22,7 @@ import br.com.psicoagenda.security.SecureVault
 import br.com.psicoagenda.security.LockPolicy
 import br.com.psicoagenda.ui.MainViewModel
 import br.com.psicoagenda.ui.Appearance
+import br.com.psicoagenda.ui.DiscreetSettings
 import br.com.psicoagenda.ui.PsicoAgendaApp
 import br.com.psicoagenda.ui.PsicoAgendaTheme
 import br.com.psicoagenda.ui.VaultUnlockScreen
@@ -67,6 +68,9 @@ class MainActivity : FragmentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         biometricsEnabled = BiometricVault.enabled(applicationContext)
         vaultConfigured = SecureVault.isConfigured(applicationContext)
+        // O Modo Discreto é carregado antes do primeiro quadro: com ele ativo,
+        // o nome real de paciente não chega a aparecer em nenhuma tela.
+        DiscreetSettings.load(applicationContext)
         enableEdgeToEdge()
         setContent {
             PsicoAgendaTheme {

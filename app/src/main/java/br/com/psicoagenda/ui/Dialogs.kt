@@ -100,7 +100,23 @@ fun PatientFormDialog(current: PatientEntity?, vm: MainViewModel, onDismiss: () 
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(11.dp)) {
                 Text("Cadastro administrativo. Não use dados reais nesta versão.", style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(name, { name = it }, label = { Text("Nome completo") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                if (DiscreetSettings.enabled && current != null) {
+                    // Modo Discreto: o nome real não aparece na tela; ao salvar,
+                    // o nome atual é preservado sem alteração.
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(DiscreetSettings.nameFor(current.id, current.name), fontWeight = FontWeight.SemiBold)
+                            Text("Modo discreto ativo: o nome real fica oculto e não é alterado aqui. " +
+                                "Desative o Modo Discreto para editá-lo.",
+                                style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                } else {
+                    OutlinedTextField(name, { name = it }, label = { Text("Nome completo") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                }
                 OutlinedTextField(phone, { phone = it }, label = { Text("Telefone (opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 SelectionButton("Modalidade", modality,
                     listOf("PRESENCIAL" to "Presencial", "ONLINE" to "Online", "HIBRIDO" to "Híbrida")) { modality = it }
@@ -124,7 +140,12 @@ fun PatientFormDialog(current: PatientEntity?, vm: MainViewModel, onDismiss: () 
             }
         },
         confirmButton = {
-            Button(onClick = { vm.savePatient(current?.id, name, phone, modality, fee, onDismiss, email, birth, guardian, emergency, adminNotes, chosenColor) }) { Text("Salvar") }
+            Button(onClick = {
+                // Com o Modo Discreto ligado em edição, o nome real nunca foi
+                // exibido nem editado: grava-se o nome já cadastrado.
+                val savedName = if (DiscreetSettings.enabled && current != null) current.name else name
+                vm.savePatient(current?.id, savedName, phone, modality, fee, onDismiss, email, birth, guardian, emergency, adminNotes, chosenColor)
+            }) { Text("Salvar") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
     )
@@ -138,7 +159,7 @@ fun PatientDetailDialog(
     var confirmArchive by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(patient.name) },
+        title = { Text(DiscreetSettings.nameFor(patient.id, patient.name)) },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(11.dp)) {
                 Text("Modalidade: ${patient.modality} · Valor: ${price(patient.defaultFeeCents)}")
@@ -195,7 +216,8 @@ fun AppointmentFormDialog(
                 if (patients.isEmpty()) {
                     Text("Cadastre um paciente fictício antes de agendar.")
                 } else {
-                    SelectionButton("Paciente", patientId, patients.map { it.id to it.name }) { value ->
+                    // A seleção continua pelo id real; apenas o rótulo é ofuscado.
+                    SelectionButton("Paciente", patientId, patients.map { it.id to DiscreetSettings.nameFor(it.id, it.name) }) { value ->
                         patientId = value
                         fee = patients.firstOrNull { it.id == value }?.let { moneyInput(it.defaultFeeCents) } ?: "0,00"
                     }
@@ -275,7 +297,9 @@ fun AppointmentDetailDialog(
     val left = (appt.feeCents - paidCents).coerceAtLeast(0L)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(name) },
+        // O título respeita o Modo Discreto; o recibo (abaixo) mantém o nome
+        // real porque é gerado a pedido explícito da profissional.
+        title = { Text(DiscreetSettings.nameFor(appt.patientId, name)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("${shortDate(LocalDate.parse(appt.date))} às ${appt.time} · ${appt.durationMinutes} min")

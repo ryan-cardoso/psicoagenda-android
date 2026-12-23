@@ -28,6 +28,8 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -128,10 +130,14 @@ fun PsicoAgendaApp(
             title = { Text("Sua agenda de hoje") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text("Próximo compromisso: ${todayUpcoming.first().time} · " +
-                    (patients.firstOrNull { it.id == todayUpcoming.first().patientId }?.name ?: "Paciente"),
+                    DiscreetSettings.nameFor(
+                        todayUpcoming.first().patientId,
+                        patients.firstOrNull { it.id == todayUpcoming.first().patientId }?.name
+                    ),
                     fontWeight = FontWeight.Bold)
                 todayUpcoming.take(8).forEach { ap ->
-                    Text("${ap.time} · ${patients.firstOrNull { it.id == ap.patientId }?.name ?: "Paciente"}")
+                    Text("${ap.time} · " + DiscreetSettings.nameFor(ap.patientId,
+                        patients.firstOrNull { it.id == ap.patientId }?.name))
                 }
                 if (todayUpcoming.size > 8) Text("E mais ${todayUpcoming.size - 8} compromisso(s).")
                 Text("Resumo mostrado somente após desbloquear o aplicativo.",
@@ -183,6 +189,24 @@ fun PsicoAgendaApp(
                             }
                             Text("✿ PsicoAgenda · ${page.title}", fontWeight = FontWeight.SemiBold, maxLines = 1)
                         } },
+                        actions = {
+                            // Acesso rápido ao Modo Discreto; também disponível em Configurações.
+                            IconButton(onClick = {
+                                val next = !DiscreetSettings.enabled
+                                DiscreetSettings.setEnabled(context, next)
+                                vm.reportMessage(
+                                    if (next) "Modo discreto ativado: as telas mostram códigos estáveis em vez de nomes."
+                                    else "Modo discreto desativado: os nomes voltam a ser exibidos."
+                                )
+                            }) {
+                                Icon(
+                                    imageVector = if (DiscreetSettings.enabled) Icons.Outlined.VisibilityOff
+                                        else Icons.Outlined.Visibility,
+                                    contentDescription = if (DiscreetSettings.enabled) "Desativar modo discreto"
+                                        else "Ativar modo discreto"
+                                )
+                            }
+                        },
                         colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
                             containerColor = MaterialTheme.colorScheme.surface
                         )
@@ -332,7 +356,8 @@ private fun HomeScreen(
         item { Text("Atendimentos de hoje", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
         if (today.isEmpty()) item { EmptyState("Dia sem agendamentos", "Abra a Agenda para criar a primeira consulta.") }
         items(today, key = { it.id }) { item ->
-            AppointmentItem(item, names[item.patientId]?.name ?: "Paciente", paidByAppointment[item.id] ?: 0L,
+            AppointmentItem(item, DiscreetSettings.nameFor(item.patientId, names[item.patientId]?.name),
+                paidByAppointment[item.id] ?: 0L,
                 names[item.patientId]?.colorArgb ?: 0xFF5967A8) { details = item.id }
         }
     }
@@ -454,7 +479,8 @@ private fun AgendaScreen(
         item { Text("${shortDate(rangeStart)} a ${shortDate(rangeEnd)} · ${dayAppointments.size} consulta(s)", fontWeight = FontWeight.SemiBold) }
         if (dayAppointments.isEmpty() && dayBlocks.isEmpty()) item { EmptyState("Nenhum compromisso", "Os horários desse dia estão livres.") }
         items(dayAppointments, key = { it.id }) { item ->
-            AppointmentItem(item, names[item.patientId]?.name ?: "Paciente", paidByAppointment[item.id] ?: 0L,
+            AppointmentItem(item, DiscreetSettings.nameFor(item.patientId, names[item.patientId]?.name),
+                paidByAppointment[item.id] ?: 0L,
                 names[item.patientId]?.colorArgb ?: 0xFF5967A8) { details = item.id }
         }
         items(dayBlocks, key = { it.id }) { block ->
@@ -512,7 +538,7 @@ private fun PatientsScreen(patients: List<PatientEntity>, appts: List<Appointmen
                     Box(Modifier.size(12.dp).background(Color(patient.colorArgb), CircleShape))
                     Spacer(Modifier.width(9.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(patient.name, fontWeight = FontWeight.SemiBold)
+                        Text(DiscreetSettings.nameFor(patient.id, patient.name), fontWeight = FontWeight.SemiBold)
                         Text("${patient.modality.lowercase().replaceFirstChar { it.titlecase(PT) }} · ${price(patient.defaultFeeCents)} por sessão",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -606,7 +632,8 @@ private fun FinanceScreen(
         item { Text("${completed.size} atendimento(s) realizado(s)", fontWeight = FontWeight.SemiBold) }
         if (monthlyAppointments.isEmpty() && summary.receivedCents == 0L && rangeExpenses.isEmpty()) item { EmptyState("Sem movimentos", "As consultas, pagamentos e despesas aparecerão aqui.") }
         items(monthlyAppointments.sortedWith(compareByDescending<AppointmentEntity> { it.date }.thenByDescending { it.time }), key = { it.id }) { appt ->
-            AppointmentItem(appt, nameById[appt.patientId]?.name ?: "Paciente", perAppointment[appt.id] ?: 0L,
+            AppointmentItem(appt, DiscreetSettings.nameFor(appt.patientId, nameById[appt.patientId]?.name),
+                perAppointment[appt.id] ?: 0L,
                 nameById[appt.patientId]?.colorArgb ?: 0xFF5967A8) { selected = appt.id }
         }
         item {

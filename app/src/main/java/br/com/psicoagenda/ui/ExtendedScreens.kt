@@ -141,11 +141,11 @@ private fun PatientSelector(patients: List<PatientEntity>, selectedId: String?, 
     var expanded by remember { mutableStateOf(false) }
     Box {
         OutlinedButton(onClick = { expanded = true }) {
-            Text(patients.firstOrNull { it.id == selectedId }?.let { it.name + if (it.archived) " (arquivado)" else "" } ?: "Escolher paciente")
+            Text(patients.firstOrNull { it.id == selectedId }?.let { DiscreetSettings.nameFor(it.id, it.name) + if (it.archived) " (arquivado)" else "" } ?: "Escolher paciente")
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             patients.forEach { item ->
-                DropdownMenuItem(text = { Text(item.name + if (item.archived) " (arquivado)" else "") }, onClick = { expanded = false; onSelect(item.id) })
+                DropdownMenuItem(text = { Text(DiscreetSettings.nameFor(item.id, item.name) + if (item.archived) " (arquivado)" else "") }, onClick = { expanded = false; onSelect(item.id) })
             }
         }
     }
@@ -167,7 +167,7 @@ fun WaitingScreen(vm: MainViewModel) {
         items(waiting.filter { it.active }, key = { it.id }) { item ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text(names[item.patientId]?.name ?: "Paciente arquivado", fontWeight = FontWeight.Bold)
+                    Text(names[item.patientId]?.let { DiscreetSettings.nameFor(it.id, it.name) } ?: "Paciente arquivado", fontWeight = FontWeight.Bold)
                     Text("Dias: ${item.requestedDays.ifBlank { "flexível" }} · ${item.preferredPeriod}")
                     if (item.note.isNotBlank()) Text(item.note)
                     Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -187,7 +187,7 @@ fun WaitingScreen(vm: MainViewModel) {
         val suggestions = remember(request, appointments, blocks) {
             suggestFreeAppointments(request, appointments, blocks, from, to)
         }
-        AlertDialog(onDismissRequest = { suggestionFor = null }, title = { Text("Horários possíveis · ${person?.name ?: "Paciente"}") },
+        AlertDialog(onDismissRequest = { suggestionFor = null }, title = { Text("Horários possíveis · ${person?.let { DiscreetSettings.nameFor(it.id, it.name) } ?: "Paciente"}") },
             text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Preferência declarada: ${request.requestedDays} · ${request.preferredPeriod}",
                     style = MaterialTheme.typography.bodySmall)
@@ -430,7 +430,7 @@ fun ReportsScreen(vm: MainViewModel) {
             } }
         }
         items(here.sortedByDescending { it.date + it.time }, key = { it.id }) { item ->
-            Text("${item.date} ${item.time} · ${names[item.patientId]?.name ?: "Paciente"} · ${item.status}")
+            Text("${item.date} ${item.time} · ${DiscreetSettings.nameFor(item.patientId, names[item.patientId]?.name)} · ${item.status}")
         }
         item { Text("Despesas do mês", fontWeight = FontWeight.Bold) }
         if (monthExpenses.isEmpty()) item { Text("Nenhuma despesa registrada neste mês.") }
@@ -508,6 +508,19 @@ fun AdvancedSettingsScreen(
         if (biometricNotice.isNotBlank()) {
             Text(biometricNotice, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
+        HorizontalDivider()
+        Text("Modo discreto", style = MaterialTheme.typography.titleMedium)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Ocultar nomes dos pacientes nas telas", style = MaterialTheme.typography.bodyMedium)
+                Text("Agenda, listas e cards mostram um código estável (ex.: Paciente QF) em vez do nome real. " +
+                    "Registros, busca, relatórios, recibo, backup e sincronização não são alterados. " +
+                    "O ícone de olho na barra superior também alterna o modo.",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(DiscreetSettings.enabled, onCheckedChange = { DiscreetSettings.setEnabled(context, it) })
         }
 
         HorizontalDivider()
