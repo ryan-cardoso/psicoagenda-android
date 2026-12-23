@@ -13,8 +13,8 @@ android {
         applicationId = "br.com.psicoagenda.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "0.15.0-rc1"
+        versionCode = 12
+        versionName = "0.16.0-rc1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testInstrumentationRunnerArguments["clearPackageData"] = "true"
     }
