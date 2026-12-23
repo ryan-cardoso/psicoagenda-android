@@ -83,9 +83,9 @@ class ThemePaletteTest {
             val c = value / 255.0
             return if (c <= 0.03928) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
         }
-        val r = channel((argb shr 16) and 0xFF)
-        val g = channel((argb shr 8) and 0xFF)
-        val b = channel(argb and 0xFF)
+        val r = channel(((argb shr 16) and 0xFFL).toInt())
+        val g = channel(((argb shr 8) and 0xFFL).toInt())
+        val b = channel((argb and 0xFFL).toInt())
         return 0.2126 * r + 0.7152 * g + 0.0722 * b
     }
 
