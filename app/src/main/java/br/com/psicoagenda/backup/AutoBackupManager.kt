@@ -104,8 +104,10 @@ object AutoBackupManager {
             gson.fromJson(String(json, Charsets.UTF_8), Snapshot::class.java)
                 ?: error("Backup vazio.")
         } finally { json.fill(0) }
-        BackupManager.validate(snapshot)
-        return snapshot
+        // Cópias locais de versões anteriores não têm despesas; normaliza antes de validar.
+        val normalized = BackupManager.legacyCompatible(snapshot)
+        BackupManager.validate(normalized)
+        return normalized
     }
 
 }

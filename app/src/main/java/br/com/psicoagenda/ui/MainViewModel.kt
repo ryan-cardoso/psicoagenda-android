@@ -28,6 +28,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val patients = repository.patients.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val appointments = repository.appointments.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val payments = repository.payments.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val expenses = repository.expenses.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val notes = repository.notes.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val revisions = repository.revisions.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val documents = repository.documents.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -128,6 +129,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             repository.registerPayment(id, amount, day, method)
             "Pagamento registrado."
         }
+
+    fun addExpense(date: LocalDate, amount: String, category: String, memo: String,
+                   onSuccess: () -> Unit) = action(onSuccess) {
+        repository.addExpense(date, amount, category, memo)
+        "Despesa do consultório registrada."
+    }
 
     fun saveClinicalNote(id: String?, patientId: String, date: LocalDate, content: String,
                          appointmentId: String? = null, onSuccess: () -> Unit) = action(onSuccess) {

@@ -7,6 +7,7 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -32,6 +33,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalTime
+import br.com.psicoagenda.domain.ExpenseRules
 import br.com.psicoagenda.domain.SchedulingRules
 import br.com.psicoagenda.domain.Slot
 import java.time.YearMonth
@@ -331,6 +333,7 @@ fun ReportsScreen(vm: MainViewModel) {
     val patients by vm.patients.collectAsStateWithLifecycle()
     val appts by vm.appointments.collectAsStateWithLifecycle()
     val payments by vm.payments.collectAsStateWithLifecycle()
+    val expenses by vm.expenses.collectAsStateWithLifecycle()
     val closings by vm.closings.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -338,6 +341,8 @@ fun ReportsScreen(vm: MainViewModel) {
     val monthText = month.toString()
     val here = appts.filter { it.date.startsWith(monthText) }
     val received = payments.filter { it.paidOn.startsWith(monthText) }.sumOf { it.amountCents }
+    val monthExpenses = expenses.filter { it.date.startsWith(monthText) }
+    val expensesTotal = ExpenseRules.totalCents(monthExpenses.map { it.amountCents })
     val paidById = payments.groupBy { it.appointmentId }.mapValues { (_, values) -> values.sumOf { it.amountCents } }
     val due = here.filter { it.status == "REALIZADO" || (it.status == "FALTOU" && it.chargeNoShow) }
         .sumOf { (it.feeCents - (paidById[it.id] ?: 0L)).coerceAtLeast(0L) }
@@ -350,6 +355,16 @@ fun ReportsScreen(vm: MainViewModel) {
                 } ?: error("Não foi possível exportar")
             }; vm.reportMessage("CSV exportado.") }
             catch (e: Exception) { vm.reportMessage(e.message ?: "Erro ao exportar") }
+        }
+    }
+    val expensesCsvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) scope.launch {
+            try { withContext(Dispatchers.IO) {
+                context.contentResolver.openOutputStream(uri)?.use { output ->
+                    output.write(ReportExporter.expensesCsv(monthExpenses).toByteArray(Charsets.UTF_8))
+                } ?: error("Não foi possível exportar")
+            }; vm.reportMessage("CSV de despesas exportado.") }
+            catch (e: Exception) { vm.reportMessage(e.message ?: "Erro ao exportar despesas") }
         }
     }
     val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
@@ -372,11 +387,15 @@ fun ReportsScreen(vm: MainViewModel) {
         item { Text("Realizadas: ${here.count { it.status == "REALIZADO" }}") }
         item { Text("Faltas: ${here.count { it.status == "FALTOU" }} · Canceladas: ${here.count { it.status == "CANCELADO" }}") }
         item { Text("Recebido: ${price(received)} · Pendente: ${price(due)}") }
+        item { Text("Despesas do mês: ${price(expensesTotal)} · Resultado líquido: " +
+            "${price(ExpenseRules.netCents(received, expensesTotal))}") }
         item { Text("ATENÇÃO: PDF e CSV exportados não são criptografados. Escolha uma pasta local " +
             "protegida e não compartilhe documentos com identificações de pacientes em serviços externos.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-        item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        item { Row(Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { csvLauncher.launch("psicoagenda-$monthText.csv") }) { Text("Exportar CSV") }
+            OutlinedButton(onClick = { expensesCsvLauncher.launch("psicoagenda-despesas-$monthText.csv") }) { Text("Exportar CSV de despesas") }
             OutlinedButton(onClick = { pdfLauncher.launch("psicoagenda-$monthText.pdf") }) { Text("Exportar PDF") }
         } }
         item { Button(enabled = closings.none { it.month == monthText },
@@ -412,6 +431,13 @@ fun ReportsScreen(vm: MainViewModel) {
         }
         items(here.sortedByDescending { it.date + it.time }, key = { it.id }) { item ->
             Text("${item.date} ${item.time} · ${names[item.patientId]?.name ?: "Paciente"} · ${item.status}")
+        }
+        item { Text("Despesas do mês", fontWeight = FontWeight.Bold) }
+        if (monthExpenses.isEmpty()) item { Text("Nenhuma despesa registrada neste mês.") }
+        items(monthExpenses.sortedByDescending { it.date }, key = { it.id }) { expense ->
+            Text("${expense.date} · ${ExpenseRules.label(expense.category)} · ${price(expense.amountCents)}" +
+                (if (expense.memo.isNotBlank()) " · ${expense.memo}" else ""),
+                style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -592,7 +618,7 @@ fun AdvancedSettingsScreen(
         val preview = BackupManager.preview(snapshot)
         AlertDialog(onDismissRequest = { pendingSnapshot = null }, title = { Text("Confirmar restauração") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Este backup contém ${preview.patients} pacientes, ${preview.appointments} consultas, ${preview.notes} evoluções, ${preview.payments} pagamentos e ${preview.documents} documentos.")
+                Text("Este backup contém ${preview.patients} pacientes, ${preview.appointments} consultas, ${preview.notes} evoluções, ${preview.payments} pagamentos, ${preview.documents} documentos e ${preview.expenses} despesas.")
                 Text("A operação SUBSTITUIRÁ todos os dados deste dispositivo. Faça um backup externo antes.",
                     color = MaterialTheme.colorScheme.error)
                 OutlinedTextField(confirmRestore, { confirmRestore = it }, label = { Text("Digite SUBSTITUIR") })

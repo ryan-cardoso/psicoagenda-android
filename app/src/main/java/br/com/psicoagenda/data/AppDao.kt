@@ -15,6 +15,8 @@ interface AppDao {
     fun observeAppointments(): Flow<List<AppointmentEntity>>
     @Query("SELECT * FROM payments ORDER BY paidOn DESC, createdAt DESC")
     fun observePayments(): Flow<List<PaymentEntity>>
+    @Query("SELECT * FROM expenses ORDER BY date DESC, createdAt DESC")
+    fun observeExpenses(): Flow<List<ExpenseEntity>>
     @Query("SELECT * FROM time_blocks ORDER BY date, startTime")
     fun observeBlocks(): Flow<List<TimeBlockEntity>>
     @Query("SELECT * FROM clinical_notes ORDER BY date DESC, createdAt DESC")
@@ -48,6 +50,7 @@ interface AppDao {
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertAppointments(items: List<AppointmentEntity>)
     @Update suspend fun updateAppointment(item: AppointmentEntity)
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertPayment(payment: PaymentEntity)
+    @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertExpense(expense: ExpenseEntity)
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertBlock(block: TimeBlockEntity)
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertNote(note: ClinicalNoteEntity)
     @Update suspend fun updateNote(note: ClinicalNoteEntity)
@@ -70,6 +73,7 @@ interface AppDao {
     @Query("SELECT * FROM patients") suspend fun allPatients(): List<PatientEntity>
     @Query("SELECT * FROM appointments") suspend fun allAppointments(): List<AppointmentEntity>
     @Query("SELECT * FROM payments") suspend fun allPayments(): List<PaymentEntity>
+    @Query("SELECT * FROM expenses") suspend fun allExpenses(): List<ExpenseEntity>
     @Query("SELECT * FROM time_blocks") suspend fun allBlocks(): List<TimeBlockEntity>
     @Query("SELECT * FROM clinical_notes") suspend fun allNotes(): List<ClinicalNoteEntity>
     @Query("SELECT * FROM clinical_note_revisions") suspend fun allRevisions(): List<ClinicalRevisionEntity>
@@ -84,6 +88,7 @@ interface AppDao {
     @Query("DELETE FROM clinical_notes") suspend fun deleteNotes()
     @Query("DELETE FROM waitlist") suspend fun deleteWaitlist()
     @Query("DELETE FROM payments") suspend fun deletePayments()
+    @Query("DELETE FROM expenses") suspend fun deleteExpenses()
     @Query("DELETE FROM time_blocks") suspend fun deleteBlocks()
     @Query("DELETE FROM appointments") suspend fun deleteAppointments()
     @Query("DELETE FROM patients") suspend fun deletePatients()

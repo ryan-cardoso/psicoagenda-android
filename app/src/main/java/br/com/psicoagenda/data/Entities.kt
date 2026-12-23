@@ -65,6 +65,19 @@ data class PaymentEntity(
     val version: Long = 1
 )
 
+/** Despesas administrativas do consultório. Valor sempre em centavos; sem vínculo com pacientes. */
+@Entity(tableName = "expenses", indices = [Index(value = ["date"])])
+data class ExpenseEntity(
+    @PrimaryKey val id: String,
+    val date: String,
+    val amountCents: Long,
+    val category: String,
+    val memo: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val version: Long = 1
+)
+
 @Entity(tableName = "time_blocks", indices = [Index(value = ["date"])])
 data class TimeBlockEntity(
     @PrimaryKey val id: String,

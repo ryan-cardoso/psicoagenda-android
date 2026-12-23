@@ -2,6 +2,9 @@ package br.com.psicoagenda.ui
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -11,15 +14,26 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import br.com.psicoagenda.data.AppointmentEntity
 import br.com.psicoagenda.domain.AppointmentPolicy
 import br.com.psicoagenda.data.PatientEntity
+import br.com.psicoagenda.data.PaymentEntity
 import br.com.psicoagenda.data.AppRepository
+import br.com.psicoagenda.domain.ExpenseRules
 import br.com.psicoagenda.domain.SchedulingRules
 import br.com.psicoagenda.domain.Slot
+import br.com.psicoagenda.export.ReceiptGenerator
+import br.com.psicoagenda.export.ReceiptRules
+import br.com.psicoagenda.export.ReportExporter
+import br.com.psicoagenda.notify.WhatsAppLauncher
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -247,13 +261,17 @@ fun BlockTimeDialog(initialDate: LocalDate, vm: MainViewModel, onDismiss: () -> 
 
 @Composable
 fun AppointmentDetailDialog(
-    appt: AppointmentEntity, name: String, paidCents: Long, vm: MainViewModel, onDismiss: () -> Unit
+    appt: AppointmentEntity, name: String, paidCents: Long,
+    payments: List<PaymentEntity> = emptyList(), patient: PatientEntity? = null,
+    vm: MainViewModel, onDismiss: () -> Unit
 ) {
     var status by remember(appt.id, appt.status) { mutableStateOf(appt.status) }
     val canChangeStatus = AppointmentPolicy.canChangeStatus(appt.status)
     var showPayment by remember { mutableStateOf(false) }
     var showReschedule by remember { mutableStateOf(false) }
     var showEdit by remember { mutableStateOf(false) }
+    var showReceipt by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     val left = (appt.feeCents - paidCents).coerceAtLeast(0L)
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -286,6 +304,21 @@ fun AppointmentDetailDialog(
                 if (left > 0L && AppointmentPolicy.canRegisterPayment(appt.status)) {
                     OutlinedButton(onClick = { showPayment = true }) { Text("Registrar pagamento") }
                 }
+                if (paidCents > 0L) {
+                    OutlinedButton(onClick = { showReceipt = true }) { Text("🧾 Recibo da sessão") }
+                }
+                val phone = patient?.phone.orEmpty()
+                if (phone.isNotBlank()) {
+                    OutlinedButton(onClick = {
+                        // Abre o wa.me no aplicativo de mensagens; o PsicoAgenda não usa a rede.
+                        val opened = runCatching {
+                            WhatsAppLauncher.open(context, phone, appt.date, appt.time)
+                        }.getOrDefault(false)
+                        if (!opened) vm.reportMessage(
+                            "Não foi possível abrir o WhatsApp. Confira o telefone cadastrado e se o aplicativo está instalado."
+                        )
+                    }) { Text("💬 Lembrete por WhatsApp") }
+                }
                 Text("O histórico é preservado: não apagamos consultas concluídas ou canceladas.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -300,6 +333,110 @@ fun AppointmentDetailDialog(
     if (showEdit) EditAppointmentDialog(appt, vm) { showEdit = false; onDismiss() }
     if (showPayment) PaymentFormDialog(appt, left, vm) { showPayment = false; onDismiss() }
     if (showReschedule) RescheduleDialog(appt, vm) { showReschedule = false; onDismiss() }
+    if (showReceipt) ReceiptDialog(appt, name, payments, paidCents, vm) { showReceipt = false }
+}
+
+/** Recibo administrativo da sessão: texto compartilhável ou PDF. Nunca inclui dados clínicos. */
+@Composable
+fun ReceiptDialog(
+    appt: AppointmentEntity, payerName: String, payments: List<PaymentEntity>,
+    paidCents: Long, vm: MainViewModel, onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val lastPaidOn = payments.maxOfOrNull { it.paidOn }
+    val receiptDate = runCatching { LocalDate.parse(lastPaidOn.orEmpty()) }.getOrDefault(LocalDate.now())
+    val number = ReceiptRules.number(appt.id, receiptDate)
+    val methods = payments.map { it.method }.distinct().joinToString(", ")
+    val text = ReceiptGenerator.text(
+        ReceiptGenerator.ReceiptData(
+            number = number,
+            date = receiptDate,
+            amountCents = paidCents,
+            method = methods,
+            professional = Appearance.professionalName,
+            payer = payerName
+        )
+    )
+    val pdfLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        if (uri != null) scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use {
+                        ReportExporter.receiptPdf(text, it)
+                    } ?: error("Não foi possível gravar o PDF.")
+                }
+                vm.reportMessage("Recibo em PDF salvo neste aparelho.")
+            } catch (e: Exception) { vm.reportMessage(e.message ?: "Erro ao gerar o PDF do recibo") }
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Recibo $number") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(
+                    Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                ) {
+                    Text(text, Modifier.padding(13.dp), fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                }
+                Text("Recibo apenas administrativo: não contém dados clínicos, diagnósticos ou evolução.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "Recibo $number")
+                    putExtra(Intent.EXTRA_TEXT, text)
+                }
+                runCatching { context.startActivity(Intent.createChooser(intent, "Compartilhar recibo")) }
+                    .onFailure { vm.reportMessage("Não foi possível compartilhar o recibo.") }
+            }) { Text("Compartilhar") }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(onClick = { pdfLauncher.launch("recibo-$number.pdf") }) { Text("Salvar PDF") }
+                TextButton(onClick = onDismiss) { Text("Fechar") }
+            }
+        }
+    )
+}
+
+/** Lançamento de despesa do consultório: categoria fixa, valor em reais e descrição opcional. */
+@Composable
+fun ExpenseFormDialog(initialDate: LocalDate, vm: MainViewModel, onDismiss: () -> Unit) {
+    var date by remember { mutableStateOf(initialDate) }
+    var amount by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("OUTROS") }
+    var memo by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Nova despesa do consultório") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                Text("Registro administrativo/financeiro. Não fica vinculado a nenhum paciente.",
+                    style = MaterialTheme.typography.bodySmall)
+                DateButton(date) { date = it }
+                OutlinedTextField(amount, { amount = it }, label = { Text("Valor (R$)") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth())
+                SelectionButton("Categoria", category, ExpenseRules.CATEGORIES) { category = it }
+                OutlinedTextField(memo, { memo = it }, label = { Text("Descrição (opcional)") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            Button(enabled = amount.isNotBlank(),
+                onClick = { vm.addExpense(date, amount, category, memo, onDismiss) }) { Text("Salvar despesa") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+    )
 }
 
 @Composable

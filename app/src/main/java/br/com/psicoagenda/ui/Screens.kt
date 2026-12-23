@@ -41,9 +41,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import br.com.psicoagenda.data.AppointmentEntity
+import br.com.psicoagenda.data.ExpenseEntity
 import br.com.psicoagenda.data.PatientEntity
 import br.com.psicoagenda.data.PaymentEntity
 import br.com.psicoagenda.data.TimeBlockEntity
+import br.com.psicoagenda.domain.ExpenseRules
 import br.com.psicoagenda.domain.MoneyRules
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -94,6 +96,7 @@ fun PsicoAgendaApp(
     val patients by vm.patients.collectAsStateWithLifecycle()
     val appointments by vm.appointments.collectAsStateWithLifecycle()
     val payments by vm.payments.collectAsStateWithLifecycle()
+    val expenses by vm.expenses.collectAsStateWithLifecycle()
     val blocks by vm.blocks.collectAsStateWithLifecycle()
     var pageName by rememberSaveable { mutableStateOf(Page.HOME.name) }
     val page = Page.valueOf(pageName)
@@ -207,7 +210,7 @@ fun PsicoAgendaApp(
                             Page.HOME -> HomeScreen(patients, appointments, payments, vm)
                             Page.AGENDA -> AgendaScreen(patients, appointments, payments, blocks, vm)
                             Page.PATIENTS -> PatientsScreen(patients, appointments, vm)
-                            Page.FINANCE -> FinanceScreen(patients, appointments, payments, vm)
+                            Page.FINANCE -> FinanceScreen(patients, appointments, payments, expenses, vm)
                             Page.CUSTOMIZE -> CustomizeScreen(vm)
                             Page.MORE -> MoreScreen { pageName = it }
                             Page.CLINICAL -> ClinicalScreen(vm)
@@ -334,7 +337,8 @@ private fun HomeScreen(
         }
     }
     br.com.psicoagenda.domain.currentSelection(details, appts) { it.id }?.let { appt ->
-        AppointmentDetailDialog(appt, names[appt.patientId]?.name ?: "Paciente", paidByAppointment[appt.id] ?: 0L, vm) {
+        AppointmentDetailDialog(appt, names[appt.patientId]?.name ?: "Paciente", paidByAppointment[appt.id] ?: 0L,
+            payments.filter { it.appointmentId == appt.id }, names[appt.patientId], vm) {
             details = null
         }
     }
@@ -468,7 +472,8 @@ private fun AgendaScreen(
     }
     if (showBlockForm) BlockTimeDialog(selected, vm) { showBlockForm = false }
     br.com.psicoagenda.domain.currentSelection(details, appts) { it.id }?.let { appt ->
-        AppointmentDetailDialog(appt, names[appt.patientId]?.name ?: "Paciente", paidByAppointment[appt.id] ?: 0L, vm) { details = null }
+        AppointmentDetailDialog(appt, names[appt.patientId]?.name ?: "Paciente", paidByAppointment[appt.id] ?: 0L,
+            payments.filter { it.appointmentId == appt.id }, names[appt.patientId], vm) { details = null }
     }
 }
 
@@ -530,10 +535,12 @@ private fun PatientsScreen(patients: List<PatientEntity>, appts: List<Appointmen
 
 @Composable
 private fun FinanceScreen(
-    patients: List<PatientEntity>, appts: List<AppointmentEntity>, payments: List<PaymentEntity>, vm: MainViewModel
+    patients: List<PatientEntity>, appts: List<AppointmentEntity>, payments: List<PaymentEntity>,
+    expenses: List<ExpenseEntity>, vm: MainViewModel
 ) {
     var dateText by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var period by rememberSaveable { mutableStateOf("MES") }
+    var showExpenseForm by remember { mutableStateOf(false) }
     val anchor = LocalDate.parse(dateText)
     var preferredDay by rememberSaveable { mutableStateOf(anchor.dayOfMonth) }
     fun movePeriod(step: Long) {
@@ -549,6 +556,11 @@ private fun FinanceScreen(
         appts.map { br.com.psicoagenda.domain.FinancialCharge(LocalDate.parse(it.date), it.feeCents,
             perAppointment[it.id] ?: 0L, it.status, it.chargeNoShow) },
         payments.map { br.com.psicoagenda.domain.FinancialReceipt(LocalDate.parse(it.paidOn), it.amountCents) })
+    val rangeExpenses = expenses.filter {
+        it.date >= range.first.toString() && it.date <= range.second.toString()
+    }
+    val expensesTotal = ExpenseRules.totalCents(rangeExpenses.map { it.amountCents })
+    val netResult = ExpenseRules.netCents(summary.receivedCents, expensesTotal)
     val nameById = patients.associateBy { it.id }
     var selected by remember { mutableStateOf<String?>(null) }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
@@ -577,23 +589,57 @@ private fun FinanceScreen(
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SummaryCard("Recebido", price(summary.receivedCents), Modifier.weight(1f))
+                SummaryCard("Receitas recebidas", price(summary.receivedCents), Modifier.weight(1f))
+                SummaryCard("Despesas", price(expensesTotal), Modifier.weight(1f))
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SummaryCard("Resultado líquido", price(netResult), Modifier.weight(1f))
                 SummaryCard("A receber", price(summary.expectedCents), Modifier.weight(1f))
             }
         }
         item { SummaryCard("Pendente de realizadas e faltas cobradas", price(summary.dueCents)) }
-        item { Text("A receber inclui sessões agendadas e saldos já devidos. Não inclui canceladas, remarcadas ou faltas sem cobrança.",
+        item { Text("Resultado líquido = receitas recebidas menos despesas do período. " +
+            "A receber inclui sessões agendadas e saldos já devidos. Não inclui canceladas, remarcadas ou faltas sem cobrança.",
             style = MaterialTheme.typography.bodySmall) }
         item { Text("${completed.size} atendimento(s) realizado(s)", fontWeight = FontWeight.SemiBold) }
-        if (monthlyAppointments.isEmpty() && summary.receivedCents == 0L) item { EmptyState("Sem movimentos", "As consultas e pagamentos aparecerão aqui.") }
+        if (monthlyAppointments.isEmpty() && summary.receivedCents == 0L && rangeExpenses.isEmpty()) item { EmptyState("Sem movimentos", "As consultas, pagamentos e despesas aparecerão aqui.") }
         items(monthlyAppointments.sortedWith(compareByDescending<AppointmentEntity> { it.date }.thenByDescending { it.time }), key = { it.id }) { appt ->
             AppointmentItem(appt, nameById[appt.patientId]?.name ?: "Paciente", perAppointment[appt.id] ?: 0L,
                 nameById[appt.patientId]?.colorArgb ?: 0xFF5967A8) { selected = appt.id }
         }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Despesas do consultório", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Button(onClick = { showExpenseForm = true }) { Text("Nova despesa") }
+            }
+        }
+        if (rangeExpenses.isEmpty()) item {
+            Text("Nenhuma despesa registrada no período.", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        items(rangeExpenses.sortedByDescending { it.date }, key = { it.id }) { expense ->
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(ExpenseRules.label(expense.category), fontWeight = FontWeight.SemiBold)
+                        Text(shortDate(LocalDate.parse(expense.date)) +
+                            (if (expense.memo.isNotBlank()) " · ${expense.memo}" else ""),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text(price(expense.amountCents), color = Color(0xFFB04755), fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
         item { Text("Faltas só entram em pendências quando a cobrança for marcada individualmente. Os fechamentos ficam em Relatórios.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
+    if (showExpenseForm) ExpenseFormDialog(anchor, vm) { showExpenseForm = false }
     br.com.psicoagenda.domain.currentSelection(selected, appts) { it.id }?.let { appt ->
-        AppointmentDetailDialog(appt, nameById[appt.patientId]?.name ?: "Paciente", perAppointment[appt.id] ?: 0L, vm) { selected = null }
+        AppointmentDetailDialog(appt, nameById[appt.patientId]?.name ?: "Paciente", perAppointment[appt.id] ?: 0L,
+            payments.filter { it.appointmentId == appt.id }, nameById[appt.patientId], vm) { selected = null }
     }
 }

@@ -80,7 +80,8 @@ object SyncMergeEngine {
             pick("document", local.documents, remote.documents, { it.id }, { it.version }, true),
             pick("waiting", local.waiting, remote.waiting, { it.id }, { it.version }),
             pick("closing", local.closings, remote.closings, { it.month }, { it.version }),
-            pick("audit", local.audit, remote.audit, { it.id }, { 1L }, true)
+            pick("audit", local.audit, remote.audit, { it.id }, { 1L }, true),
+            pick("expense", local.expenses, remote.expenses, { it.id }, { it.version }, true)
         )
         return SyncMergeResult(merged, conflicts, additions, updates)
     }
@@ -95,6 +96,7 @@ object SyncMergeEngine {
             addAll(tagged("patient", s.patients, { it.id }, { it.version }))
             addAll(tagged("appointment", s.appointments, { it.id }, { it.version }))
             addAll(tagged("payment", s.payments, { it.id }, { it.version }))
+            addAll(tagged("expense", s.expenses, { it.id }, { it.version }))
             addAll(tagged("block", s.blocks, { it.id }, { it.version }))
             addAll(tagged("clinical", s.notes, { it.id }, { it.version }))
             addAll(tagged("revision", s.revisions, { it.id }, { it.oldVersion }))

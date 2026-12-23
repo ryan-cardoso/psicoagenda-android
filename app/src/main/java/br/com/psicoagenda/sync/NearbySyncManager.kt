@@ -384,10 +384,12 @@ class NearbySyncManager(private val context: Context) {
                     Gson().fromJson(String(json, Charsets.UTF_8), Snapshot::class.java)
                         ?: error("Mensagem sem conteúdo.")
                 } finally { json.fill(0) }
-                BackupManager.validate(decoded)
+                // Aparelho antigo envia snapshot sem o campo de despesas; normaliza antes de validar.
+                val normalized = BackupManager.legacyCompatible(decoded)
+                BackupManager.validate(normalized)
                 // O processamento pode levar segundos: uma desconexão invalida este resultado.
                 if (!sessionGate.allows(endpointId, generation)) return@launch
-                incoming = Incoming(from, decoded, endpointId, generation)
+                incoming = Incoming(from, normalized, endpointId, generation)
                 status = "Transferência recebida. Compare as alterações antes de aplicar."
             } catch (e: Exception) {
                 if (sessionGate.allows(endpointId, generation)) {

@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import br.com.psicoagenda.domain.AppointmentPolicy
 import br.com.psicoagenda.domain.ClosingCharge
 import br.com.psicoagenda.domain.ClosingReceipt
+import br.com.psicoagenda.domain.ExpenseRules
 import br.com.psicoagenda.domain.FinancialRules
 import br.com.psicoagenda.domain.SeriesOccurrence
 import br.com.psicoagenda.domain.MoneyRules
@@ -22,6 +23,7 @@ class AppRepository(private val database: AppDatabase, private val deviceId: Str
     val patients = dao.observePatients()
     val appointments = dao.observeAppointments()
     val payments = dao.observePayments()
+    val expenses = dao.observeExpenses()
     val blocks = dao.observeBlocks()
     val notes = dao.observeNotes()
     val documents = dao.observeDocuments()
@@ -298,6 +300,28 @@ class AppRepository(private val database: AppDatabase, private val deviceId: Str
                 method = method
             ))
             audit("payment", paymentId, "CREATE", "Recebimento registrado para $appointmentId; valor em centavos: $cents")
+        }
+    }
+
+    /** Despesa administrativa do consultório; nunca cria vínculo com paciente ou prontuário. */
+    suspend fun addExpense(date: LocalDate, amount: String, category: String, memo: String) {
+        val cents = MoneyRules.parseCents(amount)
+        require(cents > 0L) { "A despesa precisa ser maior que zero." }
+        require(ExpenseRules.isKnown(category)) { "Categoria de despesa inválida." }
+        require(date <= LocalDate.now()) { "Não registre despesa em data futura." }
+        val cleanMemo = memo.trim()
+        require(cleanMemo.length <= 300) { "Descrição muito longa (máximo de 300 caracteres)." }
+        database.withTransaction {
+            val id = UUID.randomUUID().toString()
+            dao.insertExpense(ExpenseEntity(
+                id = id,
+                date = date.toString(),
+                amountCents = cents,
+                category = category,
+                memo = cleanMemo
+            ))
+            audit("expense", id, "CREATE",
+                "Despesa de ${ExpenseRules.label(category)} registrada em $date; valor em centavos: $cents")
         }
     }
 
