@@ -41,9 +41,10 @@ object DiscreetMode {
      */
     fun code(id: String): String {
         require(id.isNotBlank()) { "Identificador vazio." }
-        val value = hash(id).toUInt()
-        val first = ALPHABET[((value ushr 8) % 26u).toInt()]
-        val second = ALPHABET[(value % 26u).toInt()]
+        // 32 bits do hash como Long positivo (sem sinal), com aritmética padrão.
+        val bits = hash(id).toLong() and 0xFFFFFFFFL
+        val first = ALPHABET[(((bits ushr 8) % 26L)).toInt()]
+        val second = ALPHABET[(bits % 26L).toInt()]
         return "$first$second"
     }
 

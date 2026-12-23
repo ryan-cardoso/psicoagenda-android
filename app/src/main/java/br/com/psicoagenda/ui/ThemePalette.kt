@@ -35,7 +35,7 @@ enum class ThemePaletteId(val storedId: String, val displayName: String) {
     /** Cor neutra usada na pré-visualização da paleta nas configurações. */
     val previewNeutralArgb: Long get() = when (this) {
         INDIGO -> 0xFF647099L
-        PETROLEO -> LIGHT.secondary
+        PETROLEO -> PetroleoPalette.LIGHT.secondary
     }
 }
 
