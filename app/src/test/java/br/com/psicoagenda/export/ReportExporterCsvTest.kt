@@ -36,7 +36,9 @@ class ReportExporterCsvTest {
         val csv = ReportExporter.expensesCsv(listOf(
             expense().copy(id = "b", date = "2026-11-20"),
             expense().copy(id = "a", date = "2026-11-02")))
-        val lines = csv.lineSequence().filter { it.isNotBlank() }.toList()
+        // O BOM UTF-8 é proteção do CSV (verificada no teste acima) e ocupa o início da
+        // primeira linha; a divisão em linhas deve ignorá-lo, como já faz o ramo de lista vazia.
+        val lines = csv.removePrefix("\uFEFF").lineSequence().filter { it.isNotBlank() }.toList()
         assertEquals("Data;Categoria;Valor;Descrição", lines.first())
         assertTrue(lines[1].contains("\"2026-11-02\""))
         assertTrue(lines[2].contains("\"2026-11-20\""))

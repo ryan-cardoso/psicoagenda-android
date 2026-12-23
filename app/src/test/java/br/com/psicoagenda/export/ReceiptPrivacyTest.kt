@@ -58,9 +58,19 @@ class ReceiptPrivacyTest {
             ReceiptRules::class.java.declaredMethods
         publicApi.forEach { method ->
             method.parameterTypes.forEach { type ->
+                // A proteção de privacidade vale para todo método declarado, inclusive os
+                // gerados pelo compilador: nenhuma entidade clínica pode entrar em assinatura.
                 assertFalse("Entidade clínica não pode participar da API: ${type.name}",
                     type in forbiddenTypes)
-                assertTrue("Parâmetro inesperado na API do recibo: ${type.name}", type in allowed)
+                // Lambdas elevados pelo Kotlin (ex.: number$lambda$1(byte), do hex do
+                // SHA-256), bridges e membros sintéticos não são parte da API do recibo —
+                // seus parâmetros são artefatos do compilador. A allowlist de campos
+                // administrativos se aplica apenas aos métodos reais da API.
+                val geradoPeloKotlin =
+                    method.isSynthetic || method.isBridge || method.name.contains('$')
+                if (!geradoPeloKotlin) {
+                    assertTrue("Parâmetro inesperado na API do recibo: ${type.name}", type in allowed)
+                }
             }
         }
         ReceiptGenerator.ReceiptData::class.java.constructors.forEach { constructor ->
