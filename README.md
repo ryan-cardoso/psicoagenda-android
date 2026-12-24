@@ -54,7 +54,7 @@ Psicólogos precisam gerenciar agenda, financeiro e prontuários sem expor dados
 - Fechamento mensal preservado (snapshot imutável); relatórios anuais.
 
 ### Prontuário Administrativo
-- Notas de evolução por paciente/apointment; revisões versionadas (auditoria).
+- Notas de evolução por paciente/consulta; revisões versionadas (auditoria).
 - Documentos anexados (criptografados pelo banco).
 - **Exportações**: PDF/CSV mensais, resumo anual, recibo administrativo (texto/PDF) **sem diagnóstico**.
 
@@ -68,21 +68,22 @@ Psicólogos precisam gerenciar agenda, financeiro e prontuários sem expor dados
 - `FLAG_SECURE`, auto-lock 5 min, zero `INTERNET`, `allowBackup=false`, `usesCleartextTraffic=false`.
 - Backup portátil `.psa` AES-GCM (senha própria, validação prévia, 5 cópias locais, fallback).
 - Sincronização manual, bidirecional, apenas aparelhos próximos; conferência de código; mesclagem transacional.
-
+| **Anti-força bruta no cofre** | Cooldown progressivo persistido em `unlock()` (5 falhas → 30s; 10+ → 120s) serializado com `Mutex`, sem nunca apagar dados. |
+| **Sem downgrade de backup local** | Formato obrigatório `PSL2` (`LocalBackupFormat`) com validação de cabeçalho e tamanho mínimo antes de decifrar AES-GCM. |
 ---
 
 ## 🏗️ Arquitetura
 
 ```mermaid
 flowchart LR
-    UI[Compose UI\nScreens, ViewModels] --> Domain[Domain / Regras Puras\nAppointmentPolicy, FinancialRules,\nExpenseRules, DiscreetMode,\nReceiptRules, WhatsAppReminder]
-    Domain --> Repo[Repositories\nAppRepository]
-    Repo --> DB[(Room / SQLCipher\nEntidades: patients, appointments,\npayments, expenses, clinical_notes,\ndocuments, audit_events...)]
-    Repo --> Backup[Backup AES-GCM\nPortableBackupCipher (.psa v3)\nLocalBackupSelector (5 cópias + fallback)]
-    Repo --> Export[Exportações Seguras\nReportExporter (PDF/CSV BR),\nReceiptGenerator (texto/PDF)]
-    Repo --> Sync[Nearby Sync\nSyncMergeEngine, SyncSessionGate]
-    UI --> Notify[Notificações\nReminderScheduler, BootReceiver,\nWhatsAppReminder (wa.me)]
-    UI --> Security[Security\nSecureVault, BiometricVault,\nLockPolicy (5 min), FLAG_SECURE]
+    UI["Compose UI<br/>Screens, ViewModels"] --> Domain["Domain / Regras Puras<br/>AppointmentPolicy, FinancialRules,<br/>ExpenseRules, DiscreetMode,<br/>ReceiptRules, WhatsAppReminder"]
+    Domain --> Repo["Repositories<br/>AppRepository"]
+    Repo --> DB[("Room / SQLCipher<br/>patients, appointments, payments,<br/>expenses, clinical_notes,<br/>documents, audit_events")]
+    Repo --> Backup["Backup AES-GCM<br/>PortableBackupCipher (.psa v3)<br/>LocalBackupSelector (5 cópias + fallback)"]
+    Repo --> Export["Exportações Seguras<br/>ReportExporter (PDF/CSV BR)<br/>ReceiptGenerator (texto/PDF)"]
+    Repo --> Sync["Nearby Sync<br/>SyncMergeEngine, SyncSessionGate"]
+    UI --> Notify["Notificações<br/>ReminderScheduler, BootReceiver,<br/>WhatsAppReminder (wa.me)"]
+    UI --> Security["Security<br/>SecureVault, BiometricVault,<br/>LockPolicy (5 min), FLAG_SECURE"]
 ```
 
 - **Camada pura (Domain)**: zero dependências Android; 100% testável em JVM (90+ testes unitários).
@@ -95,16 +96,9 @@ flowchart LR
 
 ## 🖼️ Visuais / Interface
 
-> **Nota:** As imagens abaixo são **ilustrações/prévia** do estado atual do código. **Prints reais de aparelho físico serão adicionados após a validação final em dispositivo.**
+## 🖼️ Visuais / Interface
 
-| Tela | Descrição |
-|------|-----------|
-| ![Desbloqueio](docs/screenshots/unlock-preview.png) | *Ilustração* — Tela de desbloqueio com aviso ético: “Aplicativo em validação — não inserir prontuários reais antes de testes em aparelho físico”. |
-| ![Agenda Mensal](docs/screenshots/calendar-preview.png) | *Ilustração* — Calendário mensal interativo com navegação por datas antigas. |
-| ![Financeiro](docs/screenshots/finance-preview.png) | *Ilustração* — Resumo financeiro: recebido, previsto, devido, despesas e **resultado líquido**. |
-| ![Modo Discreto](docs/screenshots/discreet-preview.png) | *Ilustração* — Modo Discreto ativo: pacientes exibidos como “Paciente QF” (FNV-1a do `id`). |
-| ![Paleta Petróleo](docs/screenshots/petroleo-preview.png) | *Ilustração* — Paleta Verde-Petróleo `#0F5C5C` (WCAG AA) ao lado da padrão Índigo `#5967A8`. |
-| ![Recibo](docs/screenshots/receipt-preview.png) | *Ilustração* — Recibo administrativo (texto/PDF) sem qualquer dado clínico. |
+Prints reais de aparelho Android físico serão adicionados após a validação final em dispositivo (critérios em [`docs/CRITERIOS_LIBERACAO_CLINICA.md`](docs/CRITERIOS_LIBERACAO_CLINICA.md)).
 
 > Se a pasta `docs/screenshots/` não existir ou estiver vazia, trata-se de ilustrações conceituais. Prints reais serão anexados após a conferência física (critérios em `docs/CRITERIOS_LIBERACAO_CLINICA.md`).
 
