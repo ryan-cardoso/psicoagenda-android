@@ -153,7 +153,7 @@ flowchart LR
 | **`ci.yml`** (build, testes JVM, lint debug/release, verificação zero `INTERNET`, APKs debug + release unsigned) | `51403548186` | ✅ **Success** | Compilação, testes unitários (JVM), lint, APKs, verificação de permissões |
 | **`testar-criptografia-android.yml`** (integração em emulador Android 35: cofre, backup, privacidade, agenda, sincronização) | `51403548202` | ✅ **Success** | Testes instrumentados reais em emulador API 35 (KVM), suíte completa de criptografia/segurança |
 
-> Ambos os workflows são **somente leitura** (`contents: read`, `persist-credentials: false`): não cometem, não publicam e não alteram o repositório. O release assinado é gerado **apenas** pelo workflow manual `compilar-apk-final.yml` com chave permanente fornecida pelo proprietário (fora do GitHub).
+> Ambos os workflows são **somente leitura** (`contents: read`, `persist-credentials: false`): não fazem commit, não publicam e não alteram o repositório. O release assinado é gerado **apenas** pelo workflow manual `compilar-apk-final.yml` com chave permanente fornecida pelo proprietário (fora do GitHub).
 
 ---
 
