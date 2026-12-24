@@ -9,6 +9,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import br.com.psicoagenda.security.UnlockCooldownException
+import br.com.psicoagenda.security.UnlockCooldownPolicy
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -16,6 +19,7 @@ fun VaultUnlockScreen(
     alreadyCreated: Boolean,
     biometricEnabled: Boolean,
     biometricNotice: String,
+    initialCooldownMs: Long = 0L,
     onBiometricUnlock: () -> Unit,
     onSubmit: suspend (String, Boolean) -> Unit
 ) {
@@ -23,7 +27,19 @@ fun VaultUnlockScreen(
     var repeat by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    var remainingCooldownMs by remember(alreadyCreated, initialCooldownMs) {
+        mutableLongStateOf(if (alreadyCreated) initialCooldownMs.coerceAtLeast(0L) else 0L)
+    }
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(remainingCooldownMs > 0L) {
+        while (remainingCooldownMs > 0L) {
+            val waitMs = minOf(1000L, remainingCooldownMs)
+            delay(waitMs)
+            remainingCooldownMs = (remainingCooldownMs - waitMs).coerceAtLeast(0L)
+        }
+    }
+    val cooldownSeconds = UnlockCooldownPolicy.formatRemainingSeconds(remainingCooldownMs)
     Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
         Card(Modifier.widthIn(max = 450.dp)) {
             Column(Modifier.padding(24.dp).verticalScroll(rememberScrollState()),
@@ -51,18 +67,51 @@ fun VaultUnlockScreen(
                         Text("Desbloquear com biometria")
                     }
                 }
-                if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall)
-                Button(enabled = !loading && password.length >= 10 && (alreadyCreated || password == repeat),
-                    modifier = Modifier.fillMaxWidth(), onClick = {
+                if (cooldownSeconds > 0L) {
+                    Text(
+                        "Muitas tentativas. Aguarde ${cooldownSeconds}s para tentar novamente.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                } else if (error.isNotBlank()) {
+                    Text(
+                        error,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                Button(
+                    enabled = !loading && cooldownSeconds == 0L && password.length >= 10 && (alreadyCreated || password == repeat),
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
                         loading = true
                         error = ""
                         scope.launch {
-                            try { onSubmit(password, !alreadyCreated); password = ""; repeat = "" }
-                            catch (e: Exception) { error = e.message ?: "Não foi possível abrir o cofre." }
-                            finally { loading = false }
+                            try {
+                                onSubmit(password, !alreadyCreated)
+                                password = ""
+                                repeat = ""
+                                remainingCooldownMs = 0L
+                            } catch (e: UnlockCooldownException) {
+                                remainingCooldownMs = e.remainingMs
+                                error = ""
+                            } catch (e: Exception) {
+                                error = e.message ?: "Não foi possível abrir o cofre."
+                            } finally {
+                                loading = false
+                            }
                         }
-                    }) { Text(if (loading) "Verificando..." else if (alreadyCreated) "Desbloquear" else "Criar cofre") }
+                    }
+                ) {
+                    Text(
+                        when {
+                            loading -> "Verificando..."
+                            cooldownSeconds > 0L -> "Aguarde ${cooldownSeconds}s"
+                            alreadyCreated -> "Desbloquear"
+                            else -> "Criar cofre"
+                        }
+                    )
+                }
                 Text("O aplicativo ainda está em desenvolvimento. Não insira prontuários reais antes da validação final.",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

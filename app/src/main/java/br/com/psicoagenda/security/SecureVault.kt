@@ -1,6 +1,7 @@
 package br.com.psicoagenda.security
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -14,19 +15,29 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** A chave SQLCipher é aleatória e permanece cifrada com SENHA + Android Keystore. */
 object SecureVault {
     private const val FILE = "psicoagenda_vault_header_v1"
     private const val KEY_ALIAS = "psicoagenda_device_key_v1"
+    private const val KEY_FAILED_ATTEMPTS = "unlock_failed_attempts"
+    private const val KEY_COOLDOWN_UNTIL_MS = "unlock_cooldown_until_ms"
     private const val ITERATIONS = 600_000
+    private val unlockMutex = Mutex()
     @Volatile private var currentPassphrase: ByteArray? = null
 
     fun isConfigured(context: Context): Boolean =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).contains("wrapped")
     fun isOpen(): Boolean = currentPassphrase != null
     fun sessionPassphrase(): ByteArray = currentPassphrase?.clone() ?: error("Cofre bloqueado.")
+
+    fun remainingUnlockCooldownMs(context: Context, nowMs: Long = System.currentTimeMillis()): Long {
+        val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        return UnlockCooldownPolicy.remainingCooldownMs(readUnlockState(prefs), nowMs)
+    }
 
     suspend fun configure(context: Context, password: CharArray) = withContext(Dispatchers.Default) {
         require(!isConfigured(context)) { "O cofre já foi criado." }
@@ -50,21 +61,52 @@ object SecureVault {
     }
 
     suspend fun unlock(context: Context, password: CharArray) = withContext(Dispatchers.Default) {
-        val p = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
-        val salt = decode(p.getString("salt", null) ?: error("Cofre não configurado."))
-        val wrapped = decode(p.getString("wrapped", null) ?: error("Cofre não configurado."))
-        val derived = derive(password, salt)
-        try {
-            val userCipher = unseal(deviceKey(), wrapped)
-            val key = unseal(derived, userCipher)
-            require(key.size == 32) { "Chave do banco inválida." }
+        unlockMutex.withLock {
+            val p = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            val state = readUnlockState(p)
+            val remainingMs = UnlockCooldownPolicy.remainingCooldownMs(state, System.currentTimeMillis())
+            if (remainingMs > 0L) {
+                password.fill('\u0000')
+                val seconds = UnlockCooldownPolicy.formatRemainingSeconds(remainingMs)
+                throw UnlockCooldownException(
+                    remainingMs,
+                    "Muitas tentativas. Aguarde ${seconds}s para tentar novamente."
+                )
+            }
+            val saltB64 = p.getString("salt", null)
+            val wrappedB64 = p.getString("wrapped", null)
+            if (saltB64 == null || wrappedB64 == null) {
+                password.fill('\u0000')
+                error("Cofre não configurado.")
+            }
+            val salt = decode(saltB64)
+            val wrapped = decode(wrappedB64)
+            val derived = derive(password, salt)
+            val key: ByteArray
+            try {
+                val userCipher = unseal(deviceKey(), wrapped)
+                key = unseal(derived, userCipher)
+                require(key.size == 32) { "Chave do banco inválida." }
+            } catch (e: Exception) {
+                val failedAtMs = System.currentTimeMillis()
+                val updated = UnlockCooldownPolicy.recordFailure(state, failedAtMs)
+                persistUnlockState(p, updated)
+                val newRemaining = UnlockCooldownPolicy.remainingCooldownMs(updated, failedAtMs)
+                if (newRemaining > 0L) {
+                    val seconds = UnlockCooldownPolicy.formatRemainingSeconds(newRemaining)
+                    throw UnlockCooldownException(
+                        newRemaining,
+                        "Senha incorreta. Aguarde ${seconds}s para tentar novamente."
+                    )
+                }
+                throw IllegalArgumentException("Senha incorreta ou cofre inválido.")
+            } finally {
+                derived.encoded.fill(0)
+                password.fill('\u0000')
+            }
             currentPassphrase?.fill(0)
             currentPassphrase = key
-        } catch (e: Exception) {
-            throw IllegalArgumentException("Senha incorreta ou cofre inválido.")
-        } finally {
-            derived.encoded.fill(0)
-            password.fill('\u0000')
+            persistUnlockState(p, UnlockCooldownPolicy.reset())
         }
     }
 
@@ -75,18 +117,19 @@ object SecureVault {
         currentPassphrase = dbKey.clone()
     }
 
-    // Cópias novas exigem TANTO o cofre desbloqueado QUANTO a chave Android Keystore.
-    // Mantemos leitura das cópias locais antigas, mas somente após desbloquear o cofre.
-    // Assim, código executado no mesmo dispositivo não consegue abrir backups novos
-    // usando apenas o Keystore enquanto o PsicoAgenda está bloqueado.
-    private val LOCAL_BACKUP_V2 = byteArrayOf(0x50, 0x53, 0x4C, 0x32) // "PSL2"
-
+    // Cópias locais exigem SEMPRE o cabeçalho PSL2 e dupla proteção:
+    // chave do cofre desbloqueado + chave Android Keystore (sem downgrade legado).
     fun sealLocalBackup(plain: ByteArray): ByteArray {
         val keyBytes = sessionPassphrase() // falha se o cofre estiver bloqueado
         try {
             val inner = seal(SecretKeySpec(keyBytes, "AES"), plain)
             try {
-                return LOCAL_BACKUP_V2 + seal(deviceKey(), inner)
+                val deviceCiphertext = seal(deviceKey(), inner)
+                return try {
+                    LocalBackupFormat.wrapV2(deviceCiphertext)
+                } finally {
+                    deviceCiphertext.fill(0)
+                }
             } finally {
                 inner.fill(0)
             }
@@ -96,14 +139,9 @@ object SecureVault {
     }
 
     fun openLocalBackup(encrypted: ByteArray): ByteArray {
-        val keyBytes = sessionPassphrase() // exigido até para backups antigos
+        val keyBytes = sessionPassphrase() // falha se o cofre estiver bloqueado
         try {
-            val isNewFormat = encrypted.size >= LOCAL_BACKUP_V2.size &&
-                LOCAL_BACKUP_V2.indices.all { encrypted[it] == LOCAL_BACKUP_V2[it] }
-            if (!isNewFormat) {
-                return unseal(deviceKey(), encrypted) // cópia local anterior (somente testes)
-            }
-            val deviceCiphertext = encrypted.copyOfRange(LOCAL_BACKUP_V2.size, encrypted.size)
+            val deviceCiphertext = LocalBackupFormat.requireV2Payload(encrypted)
             try {
                 val inner = unseal(deviceKey(), deviceCiphertext)
                 try {
@@ -162,6 +200,20 @@ object SecureVault {
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, data.copyOfRange(0, 12)))
         return cipher.doFinal(data.copyOfRange(12, data.size))
     }
+    private fun readUnlockState(prefs: SharedPreferences): UnlockCooldownPolicy.State =
+        UnlockCooldownPolicy.State(
+            failedAttempts = prefs.getInt(KEY_FAILED_ATTEMPTS, 0),
+            cooldownUntilMs = prefs.getLong(KEY_COOLDOWN_UNTIL_MS, 0L)
+        )
+
+    private fun persistUnlockState(prefs: SharedPreferences, state: UnlockCooldownPolicy.State) {
+        // Nunca remove salt/wrapped: altera apenas contador e prazo de espera.
+        prefs.edit()
+            .putInt(KEY_FAILED_ATTEMPTS, state.failedAttempts)
+            .putLong(KEY_COOLDOWN_UNTIL_MS, state.cooldownUntilMs)
+            .commit()
+    }
+
     private fun b64(bytes: ByteArray): String = Base64.encodeToString(bytes, Base64.NO_WRAP)
     private fun decode(s: String): ByteArray = Base64.decode(s, Base64.NO_WRAP)
 }

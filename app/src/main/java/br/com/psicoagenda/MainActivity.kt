@@ -39,6 +39,7 @@ class MainActivity : FragmentActivity() {
     private var vaultConfigured by mutableStateOf(false)
     private var biometricsEnabled by mutableStateOf(false)
     private var biometricNotice by mutableStateOf("")
+    private var unlockCooldownMs by mutableLongStateOf(0L)
     private val idleLock = Runnable {
         if (authenticated && SecureVault.isOpen() && !isFinishing) lockNow()
     }
@@ -68,6 +69,7 @@ class MainActivity : FragmentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         biometricsEnabled = BiometricVault.enabled(applicationContext)
         vaultConfigured = SecureVault.isConfigured(applicationContext)
+        unlockCooldownMs = if (vaultConfigured) SecureVault.remainingUnlockCooldownMs(applicationContext) else 0L
         // O Modo Discreto é carregado antes do primeiro quadro: com ele ativo,
         // o nome real de paciente não chega a aparecer em nenhuma tela.
         DiscreetSettings.load(applicationContext)
@@ -88,6 +90,7 @@ class MainActivity : FragmentActivity() {
                         alreadyCreated = vaultConfigured,
                         biometricEnabled = biometricsEnabled,
                         biometricNotice = biometricNotice,
+                        initialCooldownMs = unlockCooldownMs,
                         onBiometricUnlock = { unlockWithBiometrics() },
                         onSubmit = { password, create ->
                             try {
@@ -121,6 +124,7 @@ class MainActivity : FragmentActivity() {
 
     private fun enterUnlockedApp() {
         biometricNotice = ""
+        unlockCooldownMs = 0L
         // As fotos pessoais sao cifradas com uma chave do dispositivo.
         // O tema inicia antes da senha, portanto o carregamento so pode ocorrer aqui.
         Appearance.unlockImages(applicationContext)
@@ -234,6 +238,9 @@ class MainActivity : FragmentActivity() {
         super.onStart()
         if (SecureVault.isOpen() && LockPolicy.shouldLock(backgroundAtElapsed, SystemClock.elapsedRealtime())) {
             lockNow()
+        }
+        if (vaultConfigured && !SecureVault.isOpen()) {
+            unlockCooldownMs = SecureVault.remainingUnlockCooldownMs(applicationContext)
         }
         backgroundAtElapsed = -1L
         resetIdleTimer()
