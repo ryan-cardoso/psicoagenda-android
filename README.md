@@ -160,15 +160,3 @@ flowchart LR
 ## 📄 Licença
 
 [MIT](LICENSE) — Uso livre, inclusive comercial, com preservação de atribuição e aviso de licença.
-
----
-
-## 🔧 Topics Sugeridos para a Seção *About* do GitHub
-
-```
-android, kotlin, compose, sqlcipher, security, privacy, lgpd, cfp, psychology, practice-management, offline-first, nearby-connections, aes-gcm, biometric, portfolio
-```
-
-## 📝 Descrição Curta para *About*
-
-> Aplicativo local para consultório de psicologia: agenda, financeiro (receitas + despesas + resultado líquido), prontuário administrativo e sincronização ponto a ponto — **sem INTERNET**, com SQLCipher + Keystore + biometria, backup AES-GCM portátil, Modo Discreto (FNV-1a), paleta acessível (WCAG AA) e conformidade LGPD/CFP.
